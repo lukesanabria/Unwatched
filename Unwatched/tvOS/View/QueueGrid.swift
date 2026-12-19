@@ -13,7 +13,6 @@ struct QueueGrid: View {
 
     let isFiltered: Bool
     let tagMenu: QueueTagMenu?
-    let openYouTube: (String?) async -> Bool
     let playInApp: (Video) -> Void
 
     let width: Double = 380
@@ -21,14 +20,12 @@ struct QueueGrid: View {
     init(
         filter: QueueFilter,
         tagMenu: QueueTagMenu?,
-        openYouTube: @escaping (String?) async -> Bool,
         playInApp: @escaping (Video) -> Void
     ) {
         // Not animated: sync imports re-diffing every item made focus stutter on older Apple TVs
         _queue = Query(filter.descriptor())
         self.isFiltered = filter.isActive
         self.tagMenu = tagMenu
-        self.openYouTube = openYouTube
         self.playInApp = playInApp
     }
 
@@ -71,7 +68,6 @@ struct QueueGrid: View {
                     QueueEntryListItem(
                         entry,
                         width: width,
-                        openYouTube: openYouTube,
                         playInApp: playInApp,
                         beforeRemove: beforeRemove
                     )

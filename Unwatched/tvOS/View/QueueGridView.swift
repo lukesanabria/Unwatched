@@ -35,7 +35,6 @@ struct QueueGridView: View {
         QueueGrid(
             filter: filter,
             tagMenu: tags.isEmpty ? nil : QueueTagMenu(tags: tags, selection: selection),
-            openYouTube: openYouTube,
             playInApp: { playingVideo = $0 }
         )
         .id(selectedTag?.persistentModelID)

@@ -1055,6 +1055,26 @@
         }
       }
     },
+    "skipSponsorSegmentsSetting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip sponsors"
+          }
+        }
+      }
+    },
+    "skipSponsorSegmentsSettingHelper" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skips sponsor and self-promotion segments from SponsorBlock during playback. Chapters turned off on another device are skipped either way."
+          }
+        }
+      }
+    },
     "syncChapters" : {
       "localizations" : {
         "de" : {

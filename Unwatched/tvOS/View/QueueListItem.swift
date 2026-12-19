@@ -9,13 +9,10 @@ import OSLog
 import UnwatchedShared
 
 struct QueueEntryListItem: View {
-    @AppStorage(Const.markAsWatched) var markAsWatched: Bool = false
-    @AppStorage(Const.tvPlaybackMode) var playbackMode: TvPlaybackMode = .youtubeApp
     @Environment(\.modelContext) var modelContext
     var entry: QueueEntry
     let width: Double
 
-    var openYouTube: (String?) async -> Bool
     var playInApp: (Video) -> Void
     var beforeRemove: (QueueEntry) -> Void
 
@@ -26,13 +23,11 @@ struct QueueEntryListItem: View {
     init(
         _ entry: QueueEntry,
         width: Double,
-        openYouTube: @escaping (String?) async -> Bool,
         playInApp: @escaping (Video) -> Void,
         beforeRemove: @escaping (QueueEntry) -> Void
     ) {
         self.entry = entry
         self.width = width
-        self.openYouTube = openYouTube
         self.playInApp = playInApp
         self.beforeRemove = beforeRemove
     }
@@ -61,9 +56,7 @@ struct QueueEntryListItem: View {
             } label: {
                 label
             } primaryAction: {
-                Task {
-                    await handleItemClick(entry.video)
-                }
+                handleItemClick(entry.video)
             }
             .buttonStyle(FocusButtonStyle())
         }
@@ -110,19 +103,13 @@ struct QueueEntryListItem: View {
         }
     }
 
-    private func handleItemClick(_ video: Video?) async {
+    /// Every video plays in Unwatched: HD over the VISIONOS HLS stream where YouTube offers one,
+    /// with SponsorBlock segments skipped (see `TvPlayerViewModel`).
+    private func handleItemClick(_ video: Video?) {
         guard let video else { return }
-        switch video.isPodcast ? .inApp : playbackMode {
-        case .inApp:
-            // The player marks the video watched itself: it knows when playback actually
-            // started, and how far it got.
-            playInApp(video)
-        case .youtubeApp:
-            let success = await openYouTube(video.youtubeId)
-            if markAsWatched && success {
-                VideoService.setVideoWatched(video, modelContext: modelContext)
-            }
-        }
+        // The player marks the video watched itself: it knows when playback actually
+        // started, and how far it got.
+        playInApp(video)
     }
 
     private func handleTask(for video: Video?, action: @escaping (Video) -> Void) async {

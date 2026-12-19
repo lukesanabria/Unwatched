@@ -8,7 +8,7 @@ import UnwatchedShared
 
 struct TvSettingsView: View {
     @AppStorage(Const.markAsWatched) var markAsWatched: Bool = false
-    @AppStorage(Const.tvPlaybackMode) var playbackMode: TvPlaybackMode = .youtubeApp
+    @AppStorage(Const.tvSkipSponsorSegments) var skipSponsorSegments: Bool = true
     @State var playbackSpeed = CloudKeyValueStore.defaultPlaybackSpeed
 
     private let speeds = SpeedHelper.selectable
@@ -16,19 +16,11 @@ struct TvSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 40) {
-                Section(footer: Text(playbackMode == .inApp ? "playbackSettingHelperInApp" : "playbackSettingHelper")) {
-                    Picker("playbackSetting", selection: $playbackMode) {
-                        ForEach(TvPlaybackMode.allCases) { mode in
-                            Text(mode.label)
-                                .tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                Section(footer: Text("playbackSpeedSettingHelper")) {
+                    speedSetting
                 }
-                if playbackMode == .inApp {
-                    Section(footer: Text("playbackSpeedSettingHelper")) {
-                        speedSetting
-                    }
+                Section(footer: Text("skipSponsorSegmentsSettingHelper")) {
+                    Toggle("skipSponsorSegmentsSetting", isOn: $skipSponsorSegments)
                 }
                 Section(footer: Text("markWatchedSettingHelper")) {
                     Toggle("markWatchedSetting", isOn: $markAsWatched)
