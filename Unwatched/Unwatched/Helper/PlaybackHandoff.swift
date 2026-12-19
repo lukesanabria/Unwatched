@@ -11,7 +11,7 @@ import UnwatchedShared
 @MainActor
 final class PlaybackHandoff: NSObject {
     static let shared = PlaybackHandoff()
-    static let activityType = "com.pentlandFirth.Unwatched.playback"
+    static let activityType = "com.lukesanabria.Unwatched.playback"
 
     private enum Key {
         static let youtubeId = "youtubeId"

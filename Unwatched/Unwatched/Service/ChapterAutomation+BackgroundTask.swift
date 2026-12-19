@@ -9,7 +9,7 @@ import os
 import UnwatchedShared
 
 extension ChapterAutomation {
-    private nonisolated static let backgroundTaskId = "com.pentlandFirth.Unwatched.autoTranscribe"
+    private nonisolated static let backgroundTaskId = "com.lukesanabria.Unwatched.autoTranscribe"
 
     static func registerBackgroundTask() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundTaskId, using: .main) { task in

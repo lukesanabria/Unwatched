@@ -15,7 +15,7 @@
 	<true/>
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
-		<string>iCloud.com.pentlandFirth.Unwatched</string>
+		<string>iCloud.com.lukesanabria.Unwatched</string>
 	</array>
 	<key>com.apple.developer.icloud-services</key>
 	<array>
@@ -26,7 +26,7 @@
 	<true/>
 	<key>com.apple.developer.ubiquity-container-identifiers</key>
 	<array>
-		<string>iCloud.com.pentlandFirth.Unwatched</string>
+		<string>iCloud.com.lukesanabria.Unwatched</string>
 	</array>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
@@ -34,7 +34,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.pentlandFirth.Unwatched</string>
+		<string>group.com.lukesanabria.Unwatched</string>
 	</array>
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>

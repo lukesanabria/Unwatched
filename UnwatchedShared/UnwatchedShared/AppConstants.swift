@@ -54,7 +54,7 @@ public struct Const {
     public static let errorSF = "exclamationmark.triangle.fill"
     public static let copySF = "document.on.document.fill"
 
-    public static let bundleId = "com.pentlandFirth.Unwatched"
+    public static let bundleId = "com.lukesanabria.Unwatched"
 
     public static let dotString = "•"
     public static let sensoryFeedback = SensoryFeedback.impact(intensity: 0.6)
@@ -236,7 +236,7 @@ public struct Const {
     public static let episodeLimits = 1...5
 
     public static let earliestBackgroundBeginSeconds: Double = 30 * 60
-    public static let backgroundAppRefreshId = "com.pentlandFirth.Unwatched.refreshVideos"
+    public static let backgroundAppRefreshId = "com.lukesanabria.Unwatched.refreshVideos"
 
     public static let askForReviewPointThreshold = 20
     public static let askForReviewMaxCount = 2
