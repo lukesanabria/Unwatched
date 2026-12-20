@@ -19,6 +19,14 @@ struct ContentView: View {
                 .tabItem {
                     Label("queue", systemImage: "rectangle.stack")
                 }
+            TvFeedView()
+                .tabItem {
+                    Label("subscriptions", systemImage: "person.2")
+                }
+            TvSearchView()
+                .tabItem {
+                    Label("search", systemImage: "magnifyingglass")
+                }
             TvSettingsView()
                 .tabItem {
                     Label("settings", systemImage: Const.settingsViewSF)

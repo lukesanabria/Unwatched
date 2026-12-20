@@ -9,6 +9,7 @@ import UnwatchedShared
 struct TvSettingsView: View {
     @AppStorage(Const.markAsWatched) var markAsWatched: Bool = false
     @AppStorage(Const.tvSkipSponsorSegments) var skipSponsorSegments: Bool = true
+    @AppStorage(Const.enableIcloudSync) var enableIcloudSync: Bool = false
     @State var playbackSpeed = CloudKeyValueStore.defaultPlaybackSpeed
 
     private let speeds = SpeedHelper.selectable
@@ -25,24 +26,29 @@ struct TvSettingsView: View {
                 Section(footer: Text("markWatchedSettingHelper")) {
                     Toggle("markWatchedSetting", isOn: $markAsWatched)
                 }
-                VStack(spacing: 40) {
-                    Section {
-                        VStack(spacing: 20) {
-                            HStack {
-                                Text("icloudSync")
-                                Spacer()
-                                SyncStatusLabel()
-                            }
-                            SyncCountsView()
-                                .syncProblem()
-                        }
-                    } footer: {
-                        Text("syncCountsFooter")
-                            .multilineTextAlignment(.center)
-                    }
+                Section(footer: Text("icloudSyncSettingHelper")) {
+                    Toggle("icloudSyncSetting", isOn: $enableIcloudSync)
                 }
-                // Lets focus, and with it scrolling, reach this section
-                .focusable()
+                if enableIcloudSync {
+                    VStack(spacing: 40) {
+                        Section {
+                            VStack(spacing: 20) {
+                                HStack {
+                                    Text("icloudSync")
+                                    Spacer()
+                                    SyncStatusLabel()
+                                }
+                                SyncCountsView()
+                                    .syncProblem()
+                            }
+                        } footer: {
+                            Text("syncCountsFooter")
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    // Lets focus, and with it scrolling, reach this section
+                    .focusable()
+                }
             }
             .frame(maxWidth: 800)
             .frame(maxWidth: .infinity)

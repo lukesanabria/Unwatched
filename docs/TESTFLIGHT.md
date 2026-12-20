@@ -59,3 +59,5 @@ The App Store Connect API can't create an app record or an API key, so these ste
 ## iCloud on TestFlight
 
 TestFlight builds use the container's **production** CloudKit environment. A new container has no production schema until one is deployed from development, and that normally happens by running a development build from Xcode. Until then, iCloud sync between Apple TVs doesn't work; each TV keeps its data locally.
+
+The app doesn't need it: search, subscriptions and the queue all run on the TV's local store, and iCloud sync is off by default. It can be turned on under Settings > iCloud Sync once a production schema exists; it takes effect the next time the app opens.
