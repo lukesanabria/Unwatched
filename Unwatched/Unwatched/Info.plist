@@ -4,8 +4,8 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.pentlandFirth.Unwatched.refreshVideos</string>
-		<string>com.pentlandFirth.Unwatched.autoTranscribe</string>
+		<string>com.lukesanabria.Unwatched.refreshVideos</string>
+		<string>com.lukesanabria.Unwatched.autoTranscribe</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -13,7 +13,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>com.pentlandFirth.Unwatched</string>
+			<string>com.lukesanabria.Unwatched</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>unwatched</string>
@@ -33,7 +33,7 @@
 	<string>Unwatched adds images you choose to save to your photo library.</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
-		<key>iCloud.com.pentlandFirth.Unwatched</key>
+		<key>iCloud.com.lukesanabria.Unwatched</key>
 		<dict>
 			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
 			<true/>
@@ -47,7 +47,7 @@
 	<array>
 		<string>AddVideoIntent</string>
 		<string>INPlayMediaIntent</string>
-		<string>com.pentlandFirth.Unwatched.playback</string>
+		<string>com.lukesanabria.Unwatched.playback</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

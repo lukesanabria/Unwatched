@@ -5,7 +5,7 @@
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>com.pentlandFirth.Unwatched</string>
+	<string>com.lukesanabria.Unwatched</string>
 	<key>WKRunsIndependentlyOfCompanionApp</key>
 	<true/>
 	<key>UIBackgroundModes</key>

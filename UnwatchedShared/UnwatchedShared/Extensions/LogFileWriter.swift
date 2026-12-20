@@ -8,7 +8,7 @@ import OSLog
 
 final class LogFileWriter: @unchecked Sendable {
     private let url: URL
-    private let queue = DispatchQueue(label: "com.pentlandFirth.Unwatched.LogFileWriter", qos: .utility)
+    private let queue = DispatchQueue(label: "com.lukesanabria.Unwatched.LogFileWriter", qos: .utility)
     private let logger = Logger(subsystem: appSubsystem, category: "FileLogger")
     private let maxSize: UInt64 = 4_000_000
     private let trimmedSize = 2_000_000

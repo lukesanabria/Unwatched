@@ -203,10 +203,10 @@ extension RefreshManager {
         Log.refresh.info("Scheduled background task") // Breakpoint 1 HERE
 
         // swiftlint:disable:next line_length
-        // e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.pentlandFirth.Unwatched.refreshVideos"]
+        // e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.lukesanabria.Unwatched.refreshVideos"]
 
         // swiftlint:disable:next line_length
-        // e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateExpirationForTaskWithIdentifier:@"com.pentlandFirth.Unwatched.refreshVideos"]
+        // e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateExpirationForTaskWithIdentifier:@"com.lukesanabria.Unwatched.refreshVideos"]
     }
     #endif
 

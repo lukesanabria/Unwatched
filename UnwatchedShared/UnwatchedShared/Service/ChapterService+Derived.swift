@@ -195,7 +195,7 @@ public extension ChapterService {
     /// Serial, and shared with `invalidateDerivedChapters`: writes are made off the caller because
     /// reads happen inside view bodies, and an invalidate that overtook a store in flight would
     /// leave the entry it was meant to remove.
-    private static let cacheWriteQueue = DispatchQueue(label: "com.pentlandFirth.derivedChapterCache")
+    private static let cacheWriteQueue = DispatchQueue(label: "com.lukesanabria.derivedChapterCache")
 
     private static func store(_ chapters: [SendableChapter], youtubeId: String, hash: String) {
         guard let data = try? JSONEncoder().encode(chapters) else {

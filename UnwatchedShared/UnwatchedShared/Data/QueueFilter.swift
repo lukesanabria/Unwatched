@@ -132,13 +132,24 @@ public struct QueueFilter: Hashable, Sendable {
         let videoIds = videoIds
         let exceptionIds = channelExceptionIds
         guard exceptionIds.isEmpty else {
-            return #Predicate<QueueEntry> { entry in
-                (entry.video.flatMap { video in
-                    ((video.subscription.flatMap { subscription in
+            // Split into parts and recombined with `evaluate`: as a single expression, Xcode 26.6
+            // gives up type-checking it ("unable to type-check this expression in reasonable time").
+            let isFromChannel = #Predicate<QueueEntry> { entry in
+                entry.video.flatMap { video in
+                    video.subscription.flatMap { subscription in
                         subscriptionIds.contains(subscription.persistentModelID)
-                    } ?? false) && !exceptionIds.contains(video.youtubeId))
-                        || videoIds.contains(video.youtubeId)
-                } ?? false) != isExcluding
+                    } ?? false
+                } ?? false
+            }
+            let isException = #Predicate<QueueEntry> { entry in
+                entry.video.flatMap { video in exceptionIds.contains(video.youtubeId) } ?? false
+            }
+            let isListed = #Predicate<QueueEntry> { entry in
+                entry.video.flatMap { video in videoIds.contains(video.youtubeId) } ?? false
+            }
+            return #Predicate<QueueEntry> { entry in
+                ((isFromChannel.evaluate(entry) && !isException.evaluate(entry))
+                    || isListed.evaluate(entry)) != isExcluding
             }
         }
         guard !videoIds.isEmpty else {

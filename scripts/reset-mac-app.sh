@@ -17,7 +17,7 @@ case "${1:-}" in
         ;;
 esac
 
-id=com.pentlandFirth.Unwatched
+id=com.lukesanabria.Unwatched
 group=group.$id
 lib=$HOME/Library
 

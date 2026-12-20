@@ -7,7 +7,7 @@ import SafariServices
 import OSLog
 
 private let logger = Logger(
-    subsystem: "com.pentlandFirth.Unwatched.UnwatchedSafariExtension",
+    subsystem: "com.lukesanabria.Unwatched.UnwatchedSafariExtension",
     category: "SafariExtension"
 )
 

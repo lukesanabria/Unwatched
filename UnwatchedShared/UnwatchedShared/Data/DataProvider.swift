@@ -17,7 +17,7 @@ public final class DataProvider: Sendable {
 
     /// Shared between the main app and `UnwatchedShareExtension` so the extension can read/write
     /// the same SwiftData store without launching the app.
-    static let appGroupIdentifier = "group.com.pentlandFirth.Unwatched"
+    static let appGroupIdentifier = "group.com.lukesanabria.Unwatched"
 
     #if os(macOS)
     private static let groupContainer: ModelConfiguration.GroupContainer =
@@ -108,7 +108,7 @@ public final class DataProvider: Sendable {
         ModelConfiguration(
             schema: DataProvider.schema,
             groupContainer: DataProvider.groupContainer,
-            cloudKitDatabase: enableIcloudSync ? .private("iCloud.com.pentlandFirth.Unwatched") : .none
+            cloudKitDatabase: enableIcloudSync ? .private("iCloud.com.lukesanabria.Unwatched") : .none
         )
     }
 

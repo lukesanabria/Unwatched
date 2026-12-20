@@ -9,8 +9,9 @@ import SwiftData
 import SwiftUI
 import UnwatchedShared
 
-/// Drives in-app playback of a single video: resolves its stream, restores the watch position
-/// and writes progress back to the queue while it plays.
+/// Drives in-app playback of a single video: resolves its stream, restores the watch position,
+/// skips SponsorBlock segments and inactive chapters, and writes progress back to the queue while
+/// it plays.
 @MainActor
 @Observable
 final class TvPlayerViewModel {
@@ -33,6 +34,10 @@ final class TvPlayerViewModel {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var statusObservation: NSKeyValueObservation?
+    private var skipObserver: Any?
+    private var skipTask: Task<Void, Never>?
+    /// Sorted and non-overlapping, see `TvSponsorBlock.merge`.
+    private var skipRanges: [ClosedRange<Double>] = []
     private var canFallBack = false
     private var stopped = false
 
@@ -42,6 +47,8 @@ final class TvPlayerViewModel {
     }
 
     func start() async {
+        // Runs next to stream resolution: neither should wait for the other.
+        skipTask = Task { await loadSkipRanges() }
         if let mediaUrl = video.mediaUrl {
             canFallBack = video.hlsUrl != nil
             play(AVPlayerItem(url: video.hlsUrl ?? mediaUrl))
@@ -77,6 +84,7 @@ final class TvPlayerViewModel {
     /// however it goes away.
     func stop() {
         stopped = true
+        skipTask?.cancel()
         // A video that ran to the end has no position left to remember — saving here would
         // put the last frame back as its resume point.
         if state != .ended {
@@ -98,6 +106,14 @@ final class TvPlayerViewModel {
         }
         statusObservation?.invalidate()
         statusObservation = nil
+        removeSkipObserver()
+    }
+
+    private func removeSkipObserver() {
+        if let skipObserver {
+            player.removeTimeObserver(skipObserver)
+            self.skipObserver = nil
+        }
     }
 
     func markWatched() {
@@ -123,6 +139,7 @@ final class TvPlayerViewModel {
         observeStatus(of: item)
         observeEnd(of: item)
         observeTime()
+        observeSkipRanges()
 
         // Watching a finished video again starts over rather than sitting on the last frame.
         if let elapsed = video.elapsedSeconds, elapsed > 0, video.hasFinished != true {
@@ -150,6 +167,9 @@ final class TvPlayerViewModel {
         case .readyToPlay:
             if state == .loading {
                 state = .playing
+                // The boundary observer only fires when playback crosses a segment's start, not
+                // for a resume position or an intro that's already under way.
+                skipIfInSegment()
             }
         case .failed where canFallBack && (state == .loading || video.isPodcast):
             Log.player.error("HD stream failed for \(video.youtubeId), falling back: \(message ?? "unknown reason")")
@@ -242,7 +262,68 @@ final class TvPlayerViewModel {
     func restart() {
         savedTime = 0
         state = .playing
-        player.seek(to: .zero)
+        player.seek(to: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.skipIfInSegment()
+            }
+        }
         player.play()
+    }
+
+    // MARK: - Skipping
+
+    private func loadSkipRanges() async {
+        let chapterRanges = TvSponsorBlock.inactiveChapterRanges(video.sortedChapterData, duration: video.duration)
+        updateSkipRanges(chapterRanges)
+
+        guard !video.isPodcast, TvSponsorBlock.skipsSponsorSegments else { return }
+        let segments = await TvSponsorBlock.segments(for: video.youtubeId)
+        guard !Task.isCancelled, !stopped, !segments.isEmpty else { return }
+        updateSkipRanges(chapterRanges + segments)
+    }
+
+    private func updateSkipRanges(_ ranges: [ClosedRange<Double>]) {
+        skipRanges = TvSponsorBlock.merge(ranges)
+        observeSkipRanges()
+        skipIfInSegment()
+    }
+
+    /// A boundary observer at the start of every range: exact to the frame, unlike the
+    /// once-a-second progress observer.
+    private func observeSkipRanges() {
+        removeSkipObserver()
+        guard player.currentItem != nil, !skipRanges.isEmpty else { return }
+        let times = skipRanges.map {
+            NSValue(time: CMTime(seconds: $0.lowerBound, preferredTimescale: 600))
+        }
+        skipObserver = player.addBoundaryTimeObserver(forTimes: times, queue: .main) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.skipIfInSegment()
+            }
+        }
+    }
+
+    /// Jumps to the end of the range playback is in, if it's in one. A range that runs to the end
+    /// of the video finishes it instead: seeking onto the last frame doesn't reliably end the item.
+    private func skipIfInSegment() {
+        // Before the item is ready `currentTime` is still 0 while the resume seek is pending.
+        guard state == .playing else { return }
+        let time = player.currentTime().seconds
+        guard time.isFinite,
+              let range = skipRanges.first(where: { $0.lowerBound - 0.5 <= time && time < $0.upperBound - 0.5 })
+        else { return }
+
+        if let duration = player.currentItem?.duration.seconds, duration.isFinite,
+           range.upperBound >= duration - 1 {
+            Log.player.info("Skipping to the end at \(time)")
+            handlePlaybackEnded()
+            return
+        }
+        Log.player.info("Skipping segment \(range.lowerBound)-\(range.upperBound)")
+        player.seek(
+            to: CMTime(seconds: range.upperBound, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)
+        )
     }
 }

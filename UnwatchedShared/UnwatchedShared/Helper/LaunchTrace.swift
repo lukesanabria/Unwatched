@@ -34,8 +34,8 @@ public enum LaunchTrace {
     }()
 
     /// Mirrors each mark to the console, so a launch can also be read with
-    /// `log stream --predicate 'subsystem BEGINSWITH "com.pentlandFirth.Unwatched"'`.
-    private static let logger = Logger(subsystem: "com.pentlandFirth.Unwatched", category: "LaunchTrace")
+    /// `log stream --predicate 'subsystem BEGINSWITH "com.lukesanabria.Unwatched"'`.
+    private static let logger = Logger(subsystem: "com.lukesanabria.Unwatched", category: "LaunchTrace")
 
     private static let lock = NSLock()
     private nonisolated(unsafe) static var marks: [(name: String, elapsed: Double)] = []
