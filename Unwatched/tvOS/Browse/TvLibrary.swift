@@ -127,6 +127,7 @@ extension SendableVideo {
 }
 
 /// Opens a video in the YouTube app: the escape hatch for videos the in-app player can't play.
+@MainActor
 enum TvYouTubeApp {
     static func open(_ youtubeId: String?) async -> Bool {
         guard let youtubeId, let url = URL(string: "youtube://watch/\(youtubeId)") else { return false }
