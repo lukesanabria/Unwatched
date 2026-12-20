@@ -88,9 +88,10 @@ public final class DataProvider: Sendable {
 
     private static var isIcloudSyncEnabled: Bool {
         #if os(tvOS)
-        // No settings screen to turn sync on, and the store is only ever a mirror of what the
-        // phone put in iCloud — without sync there would be nothing to show.
-        true
+        // Off unless turned on in the TV's settings: the TV app stands on its own (search,
+        // subscriptions, queue), and a new iCloud container has no production schema until one
+        // is deployed. The CloudKit path stays, so sync can be turned on later.
+        UserDefaults.standard.bool(forKey: Const.enableIcloudSync)
         #elseif os(watchOS)
         // Mirroring the phone's whole store takes hours, so it is opt-in: until it is on, the
         // watch runs off the queue snapshot in `quickContainer` instead.

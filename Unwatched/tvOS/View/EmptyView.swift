@@ -10,7 +10,7 @@ import SwiftData
 struct EmptyQueueView: View {
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: "cloud.fill")
+            Image(systemName: "rectangle.stack")
                 .font(.title)
 
             Text("videosUnavailable")

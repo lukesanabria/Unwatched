@@ -1454,34 +1454,10 @@
     },
     "videosUnavailableDescription" : {
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um Videos anzusehen, öffne Unwatched auf deinem iOS/iPadOS-Gerät und füge Videos zu deiner Warteschlange hinzu.\n\nStelle sicher, dass die iCloud-Synchronisation aktiviert ist (unter Bibliothek → Einstellungen → Benutzerdaten)."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see videos, open Unwatched on your iOS/iPadOS device and add Videos to your Queue.  Make sure you have iCloud sync enabled (under Library → Settings → User Data)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para ver videos, abre Unwatched en tu dispositivo iOS/iPadOS y añade Videos a tu Cola. \n\nAsegúrate de tener la sincronización de iCloud activada (en Biblioteca → Ajustes → Datos de usuario)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour voir les vidéos, ouvrez Unwatched sur votre appareil iOS/iPadOS et ajoutez des vidéos à votre file d'attente.\n\nAssurez-vous d'avoir activé la synchronisation iCloud (dans Bibliothèque → Paramètres → Données utilisateur)."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aby zobaczyć filmy otwórz Unwatched na swoim urządzeniu iOS/iPadOS i dodaj filmy do kolejki.\n\nUpewnij się, że synchronizacja iCloud jest włączona (Biblioteka → Ustawienia → Dane użytkownika)."
+            "value" : "Search for videos or open the Subscriptions tab, then hold Select on a video and choose Add to Queue."
           }
         }
       }
@@ -1720,6 +1696,156 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ostatnia synchronizacja nie powiodła się: %@"
+          }
+        }
+      }
+    },
+    "subscriptions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscriptions"
+          }
+        }
+      }
+    },
+    "search" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "searchPrompt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search YouTube"
+          }
+        }
+      }
+    },
+    "searchFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Failed"
+          }
+        }
+      }
+    },
+    "loadFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Load Videos"
+          }
+        }
+      }
+    },
+    "addToQueue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Queue"
+          }
+        }
+      }
+    },
+    "queued" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Queue"
+          }
+        }
+      }
+    },
+    "goToChannel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Channel"
+          }
+        }
+      }
+    },
+    "subscribe" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribe"
+          }
+        }
+      }
+    },
+    "unsubscribe" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsubscribe"
+          }
+        }
+      }
+    },
+    "noSubscriptions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Subscriptions"
+          }
+        }
+      }
+    },
+    "noSubscriptionsDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search for a channel, open it, and select Subscribe. New videos from your channels show up here."
+          }
+        }
+      }
+    },
+    "feedPartiallyFailed %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld channels couldn't be loaded."
+          }
+        }
+      }
+    },
+    "icloudSyncSetting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Sync"
+          }
+        }
+      }
+    },
+    "icloudSyncSettingHelper" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncs subscriptions and the queue with other devices signed in to the same iCloud account. Takes effect the next time the app opens. Everything works without it."
           }
         }
       }
