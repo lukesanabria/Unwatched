@@ -121,3 +121,13 @@ Settings > Import Subscriptions (on the Mac also File > Import Subscriptions) op
 - **Import Podcasts** (also takes files): pick an OPML file, or Google Takeout's YouTube `subscriptions.csv`. To get the CSV: takeout.google.com > Deselect all > tick **YouTube and YouTube Music** > "All YouTube data included" > keep only **subscriptions** > Next > Create export; unzip, the file is `YouTube and YouTube Music/subscriptions/subscriptions.csv`.
 
 Pick the channels to keep and confirm. With iCloud sync on, they reach the person's Apple TV profile too.
+
+## Offline downloads (iPhone, iPad)
+
+Downloads only happen when you ask; nothing downloads on its own.
+
+- **Download a video:** long-press it in the queue or any list (or open its ⋯ menu, or the menu on its detail page) > **Download**. The same menu cancels a running download or deletes a finished one.
+- **Downloads list:** Library > **Downloads** shows progress, failures (tap ↻ to retry), size per video and the total. Swipe to cancel or delete; **Delete All** in the toolbar.
+- **Quality:** the same stream the Apple TV plays (VISIONOS client HLS, H.264 up to 1080p). When a video has no HLS stream, the 360p file is saved instead (marked "360p"). Stream links expire after a few hours, so a download starts right away and keeps going in the background; one that fails says so in the list and can be retried.
+- **Playback:** a downloaded video always plays from the device (even online), in the native player. SponsorBlock sponsor and self-promotion segments are saved with the download and skipped offline.
+- Downloaded videos show a ↓ badge on their thumbnail. Downloads stay on that device: they don't sync through iCloud and aren't backed up. Not available on the Mac.

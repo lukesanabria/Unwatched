@@ -22,6 +22,12 @@ extension View {
                         WatchHistoryView()
                     case .sideloading:
                         SideloadingView()
+                    case .downloads:
+                        #if os(iOS)
+                        VideoDownloadsView()
+                        #else
+                        EmptyView()
+                        #endif
                     case .settings:
                         SettingsView()
                     case .userData:
@@ -84,6 +90,7 @@ extension View {
 
 enum LibraryDestination: Codable, Hashable {
     case sideloading,
+         downloads,
          watchHistory,
          allVideos,
          bookmarkedVideos,

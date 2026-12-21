@@ -18,16 +18,41 @@ extension AVPlayerViewModel {
     @MainActor
     func fetchAndPlay(videoId: String) async {
         Log.player.info("[AVPlayerView] fetchAndPlay: \(videoId)")
+        VideoDownloadSkipper.shared.detach()
 
         if let video = player.video, let audioUrl = PodcastDownloadStore.audioUrl(for: video) {
             await playPodcast(video, audioUrl: audioUrl, videoId: videoId)
             return
         }
 
+        if await playDownloaded(videoId: videoId) { return }
+        if Task.isCancelled { return }
+
         if await primaryFetch(videoId: videoId) { return }
         if Task.isCancelled { return }
 
         await exhaustiveRetry(videoId: videoId)
+    }
+
+    // MARK: - Downloaded copy
+
+    /// The video's offline download, played even when online. False when there is none or it won't play, which
+    /// falls through to streaming.
+    @MainActor
+    func playDownloaded(videoId: String) async -> Bool {
+        guard let url = VideoDownloadManager.shared.playableUrl(for: videoId) else { return false }
+        Log.player.info("[AVPlayerView] playing the downloaded copy: \(videoId)")
+        let item = AVPlayerItem(asset: AVURLAsset(url: url))
+        originalAudioLanguage = nil
+        currentPlayerInfo = nil
+        currentHLSHeaders = [:]
+        isUsingComposition = false
+        player.availableVideoQualities = []
+        VideoDownloadSkipper.shared.attach(to: avPlayer, item: item, youtubeId: videoId)
+        if await attemptItem(item, videoId: videoId) { return true }
+        Log.player.warning("[AVPlayerView] downloaded copy didn't play, streaming instead: \(videoId)")
+        VideoDownloadSkipper.shared.detach()
+        return false
     }
 
     // MARK: - Primary fetch

@@ -487,6 +487,7 @@
 		8891F0AD2B4E7E170098A3FB /* VideoActor+Videos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8891F0AC2B4E7E170098A3FB /* VideoActor+Videos.swift */; };
 		8891F0B22B4E9F4E0098A3FB /* SubscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8891F0B12B4E9F4E0098A3FB /* SubscriptionService.swift */; };
 		8891F0B42B4EF3610098A3FB /* SideloadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8891F0B32B4EF3610098A3FB /* SideloadingView.swift */; };
+		D0A1D0A1D0A1D0A100000002 /* VideoDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A1D0A1D0A1D0A100000001 /* VideoDownloadsView.swift */; };
 		8891F0B82B4F3E080098A3FB /* Collection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8891F0B72B4F3E080098A3FB /* Collection.swift */; };
 		8891F0BA2B4F54940098A3FB /* Double.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8891F0B92B4F54940098A3FB /* Double.swift */; };
 		88959E272C47A976004E1518 /* ConfirmableMenuButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88959E262C47A976004E1518 /* ConfirmableMenuButton.swift */; };
@@ -590,6 +591,7 @@
 		889AF9202C50ECE7001CEDE6 /* AllVideosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8845F0142B500E8A0086AA98 /* AllVideosView.swift */; };
 		889AF9212C50ECE7001CEDE6 /* NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 888F74A62BA1FAC000B94822 /* NotificationSettingsView.swift */; };
 		889AF9222C50ECE7001CEDE6 /* SideloadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8891F0B32B4EF3610098A3FB /* SideloadingView.swift */; };
+		D0A1D0A1D0A1D0A100000003 /* VideoDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A1D0A1D0A1D0A100000001 /* VideoDownloadsView.swift */; };
 		889AF9232C50ECE7001CEDE6 /* AppearanceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 888F74AC2BA2009C00B94822 /* AppearanceSettingsView.swift */; };
 		889AF9242C50ECE7001CEDE6 /* PlaybackSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 888F74AA2BA1FEC600B94822 /* PlaybackSettingsView.swift */; };
 		889AF9252C50ECEE001CEDE6 /* PlayerControlButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 889924772C4847C0001185A6 /* PlayerControlButtonStyle.swift */; };
@@ -1684,6 +1686,7 @@
 		8891F0AC2B4E7E170098A3FB /* VideoActor+Videos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoActor+Videos.swift"; sourceTree = "<group>"; };
 		8891F0B12B4E9F4E0098A3FB /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
 		8891F0B32B4EF3610098A3FB /* SideloadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideloadingView.swift; sourceTree = "<group>"; };
+		D0A1D0A1D0A1D0A100000001 /* VideoDownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDownloadsView.swift; sourceTree = "<group>"; };
 		8891F0B72B4F3E080098A3FB /* Collection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Collection.swift; sourceTree = "<group>"; };
 		8891F0B92B4F54940098A3FB /* Double.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Double.swift; sourceTree = "<group>"; };
 		88959E262C47A976004E1518 /* ConfirmableMenuButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmableMenuButton.swift; sourceTree = "<group>"; };
@@ -2496,6 +2499,7 @@
 				88D29AEE2B757E7300BDBFDF /* SearchableVideos.swift */,
 				8845F0142B500E8A0086AA98 /* AllVideosView.swift */,
 				8891F0B32B4EF3610098A3FB /* SideloadingView.swift */,
+				D0A1D0A1D0A1D0A100000001 /* VideoDownloadsView.swift */,
 				887AC8CB2B49584400512852 /* WatchHistoryView.swift */,
 			);
 			path = Library;
@@ -4244,6 +4248,7 @@
 				F152509C455ECD9C22450F17 /* YearReview+Race.swift in Sources */,
 				889AF9212C50ECE7001CEDE6 /* NotificationSettingsView.swift in Sources */,
 				889AF9222C50ECE7001CEDE6 /* SideloadingView.swift in Sources */,
+				D0A1D0A1D0A1D0A100000003 /* VideoDownloadsView.swift in Sources */,
 				889AF9232C50ECE7001CEDE6 /* AppearanceSettingsView.swift in Sources */,
 				889AF9242C50ECE7001CEDE6 /* PlaybackSettingsView.swift in Sources */,
 				8800CAFE2B000001000000AC /* PlayerTypeSettingsView.swift in Sources */,
@@ -4813,6 +4818,7 @@
 				88358A7A2C64EBA700AF71F8 /* UNNotificationAttachment.swift in Sources */,
 				889924782C4847C0001185A6 /* PlayerControlButtonStyle.swift in Sources */,
 				8891F0B42B4EF3610098A3FB /* SideloadingView.swift in Sources */,
+				D0A1D0A1D0A1D0A100000002 /* VideoDownloadsView.swift in Sources */,
 				886817892D77379800E06A0D /* AppCommands.swift in Sources */,
 				88274F01301E47250033352A /* DescriptionEdgeSwipe.swift in Sources */,
 				88904B092C089DE500F95C67 /* SubscriptionSpeedSetting.swift in Sources */,

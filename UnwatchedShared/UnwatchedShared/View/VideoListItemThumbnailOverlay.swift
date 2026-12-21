@@ -42,6 +42,8 @@ public struct VideoListItemThumbnailOverlay: View {
             listItemDuration(hasDuration: hasDuration, roughDuration: roughDuration)
             if video.isPodcast {
                 downloadIndicator
+            } else {
+                videoDownloadIndicator
             }
         }
     }
@@ -91,6 +93,18 @@ public struct VideoListItemThumbnailOverlay: View {
 
     var downloadIndicator: some View {
         PodcastDownloadIndicator(video: video, radius: radius, padding: padding)
+            .padding(sideArtwork
+                ? EdgeInsets(top: insetPadding, leading: 0, bottom: 0, trailing: insetPadding)
+                : EdgeInsets(top: 0, leading: padding + 1, bottom: padding + barHeight + 1, trailing: 0))
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity,
+                alignment: sideArtwork ? .topTrailing : .bottomLeading
+            )
+    }
+
+    var videoDownloadIndicator: some View {
+        VideoDownloadIndicator(video: video, radius: radius, padding: padding)
             .padding(sideArtwork
                 ? EdgeInsets(top: insetPadding, leading: 0, bottom: 0, trailing: insetPadding)
                 : EdgeInsets(top: 0, leading: padding + 1, bottom: padding + barHeight + 1, trailing: 0))

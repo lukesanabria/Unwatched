@@ -34,10 +34,17 @@ final class PlayerSwitchManager {
     @ObservationIgnored private var playerTypeTagId: PersistentIdentifier?
     @ObservationIgnored private var takeOverTask: Task<Void, Never>?
 
-    /// What's on screen: a podcast episode has no YouTube page to embed and always plays natively.
+    /// What's on screen: a podcast episode has no YouTube page to embed and always plays natively, and so does a
+    /// downloaded video, whose local copy the web player can't play — even when online.
     var activeType: PlayerTypeSetting {
-        guard PlayerManager.shared.video?.isPodcast == true else { return selectedType }
-        return selectedType == .audio ? .audio : .native
+        guard let video = PlayerManager.shared.video else { return selectedType }
+        if video.isPodcast {
+            return selectedType == .audio ? .audio : .native
+        }
+        if !selectedType.playsNatively, VideoDownloadManager.shared.isDownloaded(video.youtubeId) {
+            return .native
+        }
+        return selectedType
     }
 
     var isSwitching: Bool {
