@@ -85,10 +85,10 @@ while IFS= read -r item; do
     ent="$work/$bundle_id.entitlements"
     make_entitlements "$bundle_id" "$ent"
     echo "Signing $bundle_id ($(basename "$item"))"
-    codesign --force --sign - --timestamp=none "${runtime[@]}" --entitlements "$ent" "$item"
+    codesign --force --sign - --timestamp=none ${runtime[@]+"${runtime[@]}"} --entitlements "$ent" "$item"
   else
     echo "Signing $(basename "$item")"
-    codesign --force --sign - --timestamp=none "${runtime[@]}" "$item"
+    codesign --force --sign - --timestamp=none ${runtime[@]+"${runtime[@]}"} "$item"
   fi
 done < <(
   find "$app" -mindepth 1 \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" -o -name "*.app" -o -name "*.xpc" \) -print \
@@ -99,7 +99,7 @@ bundle_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$(plist_of "
 ent="$work/app.entitlements"
 make_entitlements "$bundle_id" "$ent"
 echo "Signing $bundle_id ($(basename "$app"))"
-codesign --force --sign - --timestamp=none "${runtime[@]}" --entitlements "$ent" "$app"
+codesign --force --sign - --timestamp=none ${runtime[@]+"${runtime[@]}"} --entitlements "$ent" "$app"
 
 codesign -d --entitlements - --xml "$app" > "$work/signed.plist"
 plutil -p "$work/signed.plist"
