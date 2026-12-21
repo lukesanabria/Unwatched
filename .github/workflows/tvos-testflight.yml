@@ -66,6 +66,10 @@ jobs:
           grep -q "BEGIN PRIVATE KEY" "$key_path" || { echo "::error::ASC_KEY_P8 is neither a .p8 nor its base64"; exit 1; }
           echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
+      # Signed ad hoc, with no provisioning profile: automatic signing at archive time asks for a
+      # development profile, and that needs a registered device. The ad hoc signature still
+      # carries the entitlements, and the export step below re-signs everything for the App Store
+      # with a distribution certificate and profile that the API key creates.
       - name: Archive
         run: |
           set -o pipefail
@@ -75,14 +79,27 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=tvOS' \
             -archivePath "$RUNNER_TEMP/UnwatchedTV.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PROVISIONING_PROFILE="" \
+            CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            | xcbeautify --renderer github-actions
+            2>&1 | tee archive.log | xcbeautify --renderer github-actions
+
+      - name: Show archive errors
+        if: failure()
+        run: grep -E -A3 "(error|fatal error):" archive.log | head -200 || true
+
+      - name: Check archived entitlements
+        run: |
+          app="$RUNNER_TEMP/UnwatchedTV.xcarchive/Products/Applications/UnwatchedTV.app"
+          codesign -d --entitlements - --xml "$app" > entitlements.plist
+          plutil -p entitlements.plist
+          grep -q "com.apple.developer.icloud-container-identifiers" entitlements.plist \
+            || { echo "::error::The archived app lost its iCloud entitlements"; exit 1; }
+          codesign -dv "$app/Frameworks/UnwatchedShared.framework" 2>&1 | head -5
 
       - name: Upload to TestFlight
         run: |
