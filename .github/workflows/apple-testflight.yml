@@ -81,10 +81,11 @@ jobs:
             exit 1
           fi
 
-      - name: Select latest Xcode
+      # Pinned: latest-stable on this image picks the 27.3 release candidate.
+      - name: Select Xcode 27.2
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Write credentials.swift
         run: scripts/ci/write-credentials.sh

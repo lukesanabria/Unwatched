@@ -45,10 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select latest Xcode
+      # Pinned: latest-stable on this image picks the 27.3 release candidate.
+      - name: Select Xcode 27.2
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Check secrets
         run: |
@@ -142,4 +143,4 @@ jobs:
 
       - name: Remove token
         if: always()
-        run: xcrun cktool remove-token --type management >/dev/null 2>&1 || true
+        run: xcrun cktool remove-token --type management --method file >/dev/null 2>&1 || true; rm -rf ~/.config/cktool
