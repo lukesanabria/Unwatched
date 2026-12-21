@@ -102,7 +102,7 @@ struct OnboardingView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $showOpmlPicker, allowedContentTypes: [.opml, .xml]) { result in
+        .fileImporter(isPresented: $showOpmlPicker, allowedContentTypes: [.opml, .xml, .commaSeparatedText]) { result in
             if let url = try? result.get() {
                 openImport(.opml(url))
             }

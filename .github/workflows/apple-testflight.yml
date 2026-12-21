@@ -19,6 +19,10 @@ on:
         type: choice
         options: [both, ios, macos]
         default: both
+      cloudkit_schema_bootstrap:
+        description: One-off build that pushes the CloudKit schema to the development environment (see docs/TESTFLIGHT.md)
+        type: boolean
+        default: false
       include_watch_app:
         description: Embed the Apple Watch app in the iOS build (needs its own App ID with iCloud)
         type: boolean
@@ -49,7 +53,8 @@ jobs:
       matrix:
         platform: ${{ fromJSON(needs.setup.outputs.platforms) }}
     name: TestFlight (${{ matrix.platform }})
-    runs-on: macos-26
+    # The iOS/macOS code uses iOS 27.1 SDK APIs, so it needs Xcode 27 (the xcode-27 image).
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       PLATFORM: ${{ matrix.platform }}
@@ -60,6 +65,7 @@ jobs:
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
       BUILD_NUMBER: ${{ github.run_number }}
       INCLUDE_WATCH_APP: ${{ inputs.include_watch_app }}
+      SCHEMA_BOOTSTRAP: ${{ inputs.cloudkit_schema_bootstrap }}
     steps:
       - uses: actions/checkout@v4
 
@@ -101,6 +107,11 @@ jobs:
         run: |
           set -o pipefail
           if [ "$PLATFORM" = "macos" ]; then destination='generic/platform=macOS'; else destination='generic/platform=iOS'; fi
+          extra=()
+          if [ "$SCHEMA_BOOTSTRAP" = "true" ]; then
+            extra+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) CLOUDKIT_SCHEMA_INIT')
+            echo "CLOUDKIT_ENVIRONMENT=Development" >> "$GITHUB_ENV"
+          fi
           xcodebuild archive \
             -project Unwatched/Unwatched.xcodeproj \
             -scheme Unwatched \
@@ -112,6 +123,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            "${extra[@]}" \
             2>&1 | tee archive.log | xcbeautify --renderer github-actions
 
       - name: Show archive errors
@@ -156,6 +168,9 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             2>&1 | tee export.log | xcbeautify --renderer github-actions
+          if [ "$SCHEMA_BOOTSTRAP" = "true" ]; then
+            echo "This is the CloudKit **schema bootstrap** build: open it once, signed in to iCloud, then run the CloudKit schema workflow. Don't keep using it: its library stays local." >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "Uploaded $PLATFORM build $BUILD_NUMBER. It shows up in TestFlight after Apple finishes processing (usually 5-30 minutes)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show export errors

@@ -1,0 +1,145 @@
+name: CloudKit schema
+
+# Manages the schema of iCloud.com.lukesanabria.Unwatched with xcrun cktool. Run it from the
+# Actions tab.
+#
+#   export  Reads the development schema (after the schema bootstrap build ran once) and opens a
+#           pull request that saves it as cloudkit/schema.ckdb.
+#   deploy  Imports cloudkit/schema.ckdb into the development environment, then tries to put it
+#           in production. cktool can only write to development, so when production refuses,
+#           the summary links the one CloudKit Console button that deploys it.
+#
+# Secrets:
+#   CLOUDKIT_MANAGEMENT_TOKEN  CloudKit Console > account menu > Settings > Tokens > + (management)
+#   APPLE_TEAM_ID              Your 10-character Team ID (already set for TestFlight)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [deploy, export]
+        default: deploy
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cloudkit-schema
+  cancel-in-progress: false
+
+env:
+  CONTAINER_ID: iCloud.com.lukesanabria.Unwatched
+  SCHEMA_FILE: cloudkit/schema.ckdb
+
+jobs:
+  schema:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      CLOUDKIT_MANAGEMENT_TOKEN: ${{ secrets.CLOUDKIT_MANAGEMENT_TOKEN }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ACTION: ${{ inputs.action || 'deploy' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Check secrets
+        run: |
+          xcrun cktool --version || true
+          missing=""
+          [ -n "$CLOUDKIT_MANAGEMENT_TOKEN" ] || missing="$missing CLOUDKIT_MANAGEMENT_TOKEN"
+          [ -n "$APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see docs/TESTFLIGHT.md, CloudKit schema)"
+            exit 1
+          fi
+
+      - name: Save management token
+        run: scripts/ci/cktool-save-token.sh
+
+      - name: Export development schema
+        if: env.ACTION == 'export'
+        run: |
+          mkdir -p cloudkit
+          xcrun cktool export-schema \
+            --team-id "$APPLE_TEAM_ID" \
+            --container-id "$CONTAINER_ID" \
+            --environment development \
+            --output-file "$SCHEMA_FILE"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat "$SCHEMA_FILE" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          if ! grep -q "RECORD TYPE CD_" "$SCHEMA_FILE"; then
+            echo "::error::The development schema has no SwiftData record types (CD_...). Install the schema bootstrap build from TestFlight, open it once while signed in to iCloud, wait a minute, then run this again."
+            exit 1
+          fi
+
+      - name: Open a pull request with the schema
+        if: env.ACTION == 'export'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- "$SCHEMA_FILE" && git ls-files --error-unmatch "$SCHEMA_FILE" >/dev/null 2>&1; then
+            echo "cloudkit/schema.ckdb is already up to date." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="cloudkit-schema-${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "$SCHEMA_FILE"
+          git commit -m "cloudkit: save the development schema"
+          git push origin "$branch"
+          url=$(gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+            --title "cloudkit: save the development schema" \
+            --body "Exported from the development environment of $CONTAINER_ID by the CloudKit schema workflow. Merge it, then run the workflow with **deploy**.")
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Import schema into development
+        if: env.ACTION == 'deploy'
+        run: |
+          [ -f "$SCHEMA_FILE" ] || { echo "::error::$SCHEMA_FILE doesn't exist yet. Run this workflow with export first."; exit 1; }
+          xcrun cktool import-schema \
+            --team-id "$APPLE_TEAM_ID" \
+            --container-id "$CONTAINER_ID" \
+            --environment development \
+            --file "$SCHEMA_FILE"
+          echo "Imported $SCHEMA_FILE into development." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy schema to production
+        if: env.ACTION == 'deploy'
+        run: |
+          if xcrun cktool import-schema \
+              --team-id "$APPLE_TEAM_ID" \
+              --container-id "$CONTAINER_ID" \
+              --environment production \
+              --file "$SCHEMA_FILE" 2>&1 | tee production.log; then
+            echo "Deployed $SCHEMA_FILE to production." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          xcrun cktool export-schema --team-id "$APPLE_TEAM_ID" --container-id "$CONTAINER_ID" \
+            --environment production --output-file production.ckdb || true
+          if [ -f production.ckdb ] && diff -q <(grep -v '^\s*$' production.ckdb) <(grep -v '^\s*$' "$SCHEMA_FILE") >/dev/null; then
+            echo "Production already has this schema. Nothing to deploy." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### One click left: deploy to production"
+            echo "cktool can only write to the development environment (it answered: \`$(tail -1 production.log)\`)."
+            echo "The development environment now has the schema. To put it in production:"
+            echo "1. Open https://icloud.developer.apple.com/dashboard/ and choose **$CONTAINER_ID**."
+            echo "2. Choose **Deploy Schema Changes...** (under the container's development environment), check the list, then **Deploy**."
+            echo "3. Run this workflow with **deploy** again: it confirms production matches."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::cktool can't write to production. Deploy the schema in CloudKit Console (see the run summary)."
+
+      - name: Remove token
+        if: always()
+        run: xcrun cktool remove-token --type management >/dev/null 2>&1 || true

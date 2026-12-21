@@ -71,6 +71,11 @@ make_entitlements() {
     pb "Add :application-identifier string ${team}.${bundle_id}"
   fi
   pb "Add :com.apple.developer.team-identifier string ${team}"
+  # CLOUDKIT_ENVIRONMENT=Development points CloudKit at the development database (used by the
+  # schema bootstrap build). Unset, distribution builds use production.
+  if [ -n "${CLOUDKIT_ENVIRONMENT:-}" ] && grep -q "icloud-container-identifiers" "$out"; then
+    pb "Add :com.apple.developer.icloud-container-environment string ${CLOUDKIT_ENVIRONMENT}"
+  fi
 }
 
 # Deepest bundles first, so each container is signed after what it holds.

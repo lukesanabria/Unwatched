@@ -72,6 +72,10 @@ public final class DataProvider: Sendable {
 
         SettingsMigration.run()
 
+        #if CLOUDKIT_SCHEMA_INIT && !os(watchOS)
+        CloudKitSchemaBootstrap.start()
+        #endif
+
         let opened: (container: ModelContainer, failure: StoreRecovery.Failure?)
         do {
             opened = (try openStore(enableIcloudSync: enableIcloudSync), nil)
@@ -87,7 +91,11 @@ public final class DataProvider: Sendable {
     }
 
     private static var isIcloudSyncEnabled: Bool {
-        #if os(tvOS)
+        #if CLOUDKIT_SCHEMA_INIT
+        // The schema bootstrap build only pushes the schema; it keeps the library local so its
+        // sync doesn't run while the bootstrap writes and deletes its sample records.
+        false
+        #elseif os(tvOS)
         // On unless turned off in the TV's settings. Registered here, before the store opens, so
         // the settings toggle reads the same default. With the User Management entitlement
         // (runs-as-current-user) this is the current Apple TV profile's iCloud account.

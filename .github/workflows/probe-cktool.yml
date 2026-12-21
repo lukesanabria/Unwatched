@@ -1,0 +1,14 @@
+name: probe cktool (temporary)
+on:
+  push:
+    branches: [lukesanabria/ios-macos-testflight]
+jobs:
+  probe:
+    runs-on: xcode-27
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: |
+          xcrun cktool --help 2>&1 || true
+          for c in save-token import-schema export-schema validate-schema; do echo "=== $c"; xcrun cktool $c --help 2>&1 || true; done

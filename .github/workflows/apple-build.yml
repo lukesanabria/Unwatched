@@ -22,7 +22,8 @@ jobs:
           - platform: macos
             destination: generic/platform=macOS
     name: Build (${{ matrix.platform }})
-    runs-on: macos-26
+    # The iOS/macOS code uses iOS 27.1 SDK APIs, so it needs Xcode 27 (the xcode-27 image).
+    runs-on: xcode-27
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
