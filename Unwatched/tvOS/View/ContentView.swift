@@ -39,6 +39,8 @@ struct ContentView: View {
             NSUbiquitousKeyValueStore.default.synchronize()
             await progress.track(in: modelContext.container)
         }
+        // Full-screen "update WuTube" screen when a newer TestFlight build is out
+        .appUpdateCover()
     }
 }
 

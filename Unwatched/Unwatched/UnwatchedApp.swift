@@ -46,6 +46,10 @@ struct UnwatchedApp: App {
             .modelContainer(sharedModelContainer)
             .environment(player)
             .environment(refresher)
+            #if !os(visionOS)
+            // Full-screen "update WuTube" screen when a newer TestFlight build is out
+            .appUpdateCover()
+            #endif
     }
 
     var body: some Scene {

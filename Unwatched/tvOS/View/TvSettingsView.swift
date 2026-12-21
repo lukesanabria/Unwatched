@@ -49,6 +49,9 @@ struct TvSettingsView: View {
                     // Lets focus, and with it scrolling, reach this section
                     .focusable()
                 }
+                Section {
+                    AppUpdateSettingsRow()
+                }
             }
             .frame(maxWidth: 800)
             .frame(maxWidth: .infinity)
