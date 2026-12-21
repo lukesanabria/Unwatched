@@ -5,6 +5,7 @@ on:
 jobs:
   diag:
     strategy:
+      fail-fast: false
       matrix:
         runner: [xcode-27, macos-26]
     runs-on: ${{ matrix.runner }}
@@ -27,11 +28,11 @@ jobs:
           import jwt,time,os
           k=open('$key').read(); now=int(time.time())
           print(jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':now,'exp':now+600,'aud':'appstoreconnect-v1'},k,algorithm='ES256',headers={'kid':os.environ['ASC_KEY_ID']}))")
-          curl -s -o out.json -w "apps: %{http_code}\n" -H "Authorization: Bearer $token" "https://api.appstoreconnect.apple.com/v1/apps?fields[apps]=bundleId,name"
+          curl -g -s -o out.json -w "apps: %{http_code}\n" -H "Authorization: Bearer $token" "https://api.appstoreconnect.apple.com/v1/apps?fields[apps]=bundleId,name"
           python3 -c "import json;d=json.load(open('out.json'));print([ (a['attributes']['bundleId'],a['attributes']['name']) for a in d.get('data',[])] or d)"
-          curl -s -o ids.json -w "bundleIds: %{http_code}\n" -H "Authorization: Bearer $token" "https://api.appstoreconnect.apple.com/v1/bundleIds?limit=50&fields[bundleIds]=identifier,platform"
+          curl -g -s -o ids.json -w "bundleIds: %{http_code}\n" -H "Authorization: Bearer $token" "https://api.appstoreconnect.apple.com/v1/bundleIds?limit=50&fields[bundleIds]=identifier,platform"
           python3 -c "import json;d=json.load(open('ids.json'));print([ (a['attributes']['identifier'],a['attributes']['platform']) for a in d.get('data',[])] or d)"
-          curl -s -o p.json -w "profiles: %{http_code}\n" -H "Authorization: Bearer $token" "https://api.appstoreconnect.apple.com/v1/profiles?limit=50&fields[profiles]=name,profileType,profileState"
+          curl -g -s -o p.json -w "profiles: %{http_code}\n" -H "Authorization: Bearer $token" "https://api.appstoreconnect.apple.com/v1/profiles?limit=50&fields[profiles]=name,profileType,profileState"
           python3 -c "import json;d=json.load(open('p.json'));print([ (a['attributes']['name'],a['attributes']['profileType'],a['attributes']['profileState']) for a in d.get('data',[])] or d)"
           rm -f "$key"
       - name: Xcode version
