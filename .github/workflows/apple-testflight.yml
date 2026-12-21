@@ -221,13 +221,14 @@ jobs:
         if: failure()
         run: grep -E -i -B2 -A6 "error" export.log | head -200 || true
 
-      - name: Upload distribution logs
+      - name: Show distribution log
         if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: distribution-logs-${{ matrix.platform }}
-          path: /var/folders/**/*.xcdistributionlogs
-          if-no-files-found: ignore
+        run: |
+          logs=$(find "${TMPDIR:-/tmp}" -maxdepth 2 -name "*.xcdistributionlogs" -type d 2>/dev/null | head -1)
+          [ -n "$logs" ] || exit 0
+          ls "$logs"
+          grep -h -i -E "error|status code|statusCode|40[0-9] |forbidden|unauthori|NOT_AUTHORIZED|FORBIDDEN|capabilit|appGroup|app group|ENTITY|request" "$logs"/IDEDistribution*.log \
+            | grep -v -i "bearer ey" | tail -150 || true
 
       - name: Remove API key
         if: always()
