@@ -66,6 +66,11 @@ jobs:
           grep -q "BEGIN PRIVATE KEY" "$key_path" || { echo "::error::ASC_KEY_P8 is neither a .p8 nor its base64"; exit 1; }
           echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
+      # Archived unsigned: automatic signing at archive time asks for a development profile,
+      # which needs a registered device, and Xcode won't sign tvOS builds ad hoc. The next step
+      # signs the archive ad hoc with codesign so it carries the entitlements, and the export
+      # step re-signs everything for the App Store with a distribution certificate and profile
+      # that the API key creates.
       - name: Archive
         run: |
           set -o pipefail
@@ -75,14 +80,34 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=tvOS' \
             -archivePath "$RUNNER_TEMP/UnwatchedTV.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            | xcbeautify --renderer github-actions
+            2>&1 | tee archive.log | xcbeautify --renderer github-actions
+
+      - name: Show archive errors
+        if: failure()
+        run: grep -E -A3 "(error|fatal error):" archive.log | head -200 || true
+
+      - name: Sign archive ad hoc with entitlements
+        run: |
+          app="$RUNNER_TEMP/UnwatchedTV.xcarchive/Products/Applications/UnwatchedTV.app"
+          bundle_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+          ent="$RUNNER_TEMP/UnwatchedTV.entitlements"
+          sed "s/\$(TeamIdentifierPrefix)/${APPLE_TEAM_ID}./g" Unwatched/tvOS/tvOS.entitlements > "$ent"
+          /usr/libexec/PlistBuddy -c "Add :application-identifier string ${APPLE_TEAM_ID}.${bundle_id}" "$ent"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string ${APPLE_TEAM_ID}" "$ent"
+          for framework in "$app"/Frameworks/*.framework; do
+            codesign --force --sign - --timestamp=none "$framework"
+          done
+          codesign --force --sign - --timestamp=none --entitlements "$ent" "$app"
+          codesign -d --entitlements - --xml "$app" > entitlements.plist
+          plutil -p entitlements.plist
+          grep -q "com.apple.developer.icloud-container-identifiers" entitlements.plist \
+            || { echo "::error::The archived app has no iCloud entitlements"; exit 1; }
+          codesign --verify --deep --strict "$app"
 
       - name: Upload to TestFlight
         run: |
@@ -109,8 +134,12 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            | xcbeautify --renderer github-actions
+            2>&1 | tee export.log | xcbeautify --renderer github-actions
           echo "Uploaded build $BUILD_NUMBER. It shows up in TestFlight after Apple finishes processing (usually 5-30 minutes)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show export errors
+        if: failure()
+        run: grep -E -i -B2 -A6 "error" export.log | head -200 || true
 
       - name: Remove API key
         if: always()
