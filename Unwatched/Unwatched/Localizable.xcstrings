@@ -17607,7 +17607,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick from your podcast app's OPML file"
+            "value" : "Pick from an OPML file, or a YouTube subscriptions.csv from Google Takeout"
           }
         },
         "es" : {

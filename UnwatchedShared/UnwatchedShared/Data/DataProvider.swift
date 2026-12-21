@@ -72,6 +72,10 @@ public final class DataProvider: Sendable {
 
         SettingsMigration.run()
 
+        #if CLOUDKIT_SCHEMA_INIT && !os(watchOS)
+        CloudKitSchemaBootstrap.start()
+        #endif
+
         let opened: (container: ModelContainer, failure: StoreRecovery.Failure?)
         do {
             opened = (try openStore(enableIcloudSync: enableIcloudSync), nil)
@@ -87,11 +91,16 @@ public final class DataProvider: Sendable {
     }
 
     private static var isIcloudSyncEnabled: Bool {
-        #if os(tvOS)
-        // Off unless turned on in the TV's settings: the TV app stands on its own (search,
-        // subscriptions, queue), and a new iCloud container has no production schema until one
-        // is deployed. The CloudKit path stays, so sync can be turned on later.
-        UserDefaults.standard.bool(forKey: Const.enableIcloudSync)
+        #if CLOUDKIT_SCHEMA_INIT
+        // The schema bootstrap build only pushes the schema; it keeps the library local so its
+        // sync doesn't run while the bootstrap writes and deletes its sample records.
+        false
+        #elseif os(tvOS)
+        // On unless turned off in the TV's settings. Registered here, before the store opens, so
+        // the settings toggle reads the same default. With the User Management entitlement
+        // (runs-as-current-user) this is the current Apple TV profile's iCloud account.
+        UserDefaults.standard.register(defaults: [Const.enableIcloudSync: true])
+        return UserDefaults.standard.bool(forKey: Const.enableIcloudSync)
         #elseif os(watchOS)
         // Mirroring the phone's whole store takes hours, so it is opt-in: until it is on, the
         // watch runs off the queue snapshot in `quickContainer` instead.

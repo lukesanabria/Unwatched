@@ -120,7 +120,7 @@
 			<key>UTTypeDescription</key>
 			<string>Unwatched Backup File</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.pentlandFirth.unwatchedbackup</string>
+			<string>com.lukesanabria.unwatchedbackup</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

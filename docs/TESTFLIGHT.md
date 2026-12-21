@@ -6,16 +6,23 @@ Everything builds in GitHub Actions:
 
 - **tvOS build** (`.github/workflows/tvos-build.yml`) compiles the WuTube Apple TV app (target `UnwatchedTV`) unsigned on every push and pull request.
 - **tvOS TestFlight** (`.github/workflows/tvos-testflight.yml`) archives, signs and uploads to TestFlight. You start it by hand from the Actions tab. The build number is the workflow's run number.
+- **iOS and macOS build** (`.github/workflows/apple-build.yml`) compiles the iPhone/iPad and Mac app unsigned on every push and pull request. It runs on GitHub's `xcode-27` image, because the iOS/macOS code uses iOS 27.1 SDK APIs.
+- **iOS and macOS TestFlight** (`.github/workflows/apple-testflight.yml`) archives the iPhone/iPad and Mac app with Xcode 27, then exports and uploads it with Xcode 26 (Xcode 27's export fails API-key sign-in). Started by hand; choose both, ios or macos.
+- **CloudKit schema** (`.github/workflows/cloudkit-schema.yml`) reads and writes the iCloud container's schema with `xcrun cktool`. See [iCloud sync](#icloud-sync).
+
+All three apps share the bundle ID `com.lukesanabria.Unwatched`, so they are one App Store Connect app (universal purchase) and one iCloud container. Nothing needs a registered device: the archives are built unsigned, signed ad hoc with their entitlements (`scripts/ci/sign-archive-adhoc.sh` for iOS/macOS), and re-signed for the App Store by the export step.
 
 ## Our identifiers
 
 | What | Identifier |
 | --- | --- |
-| App bundle ID (tvOS; the iPhone app would share it later, as a universal app) | `com.lukesanabria.Unwatched` |
+| App bundle ID (Apple TV, iPhone, iPad and Mac) | `com.lukesanabria.Unwatched` |
+| Share Extension (iPhone/iPad) | `com.lukesanabria.Unwatched.ShareExtension` |
+| Widget, Safari extension | `com.lukesanabria.Unwatched.UnwatchedWidget`, `com.lukesanabria.Unwatched.UnwatchedSafariExtension` (created by the workflow) |
 | Embedded framework | `com.lukesanabria.Unwatched.UnwatchedShared` |
 | iCloud container | `iCloud.com.lukesanabria.Unwatched` |
 | iCloud key-value store | `$(TeamIdentifierPrefix)com.lukesanabria.Unwatched` |
-| App Group (iOS only, later) | `group.com.lukesanabria.Unwatched` |
+| App Group (iPhone, iPad, Mac) | `group.com.lukesanabria.Unwatched` |
 
 ## One-time setup by hand
 
@@ -48,18 +55,69 @@ The App Store Connect API can't create an app record or an API key, so these ste
 | `ASC_KEY_P8` | The whole text of the `.p8` file, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines. Its base64 (`base64 -i AuthKey_XXXX.p8`) works too. |
 | `APPLE_TEAM_ID` | Team ID from D |
 | `YOUTUBE_API_KEY` | Optional; TV playback doesn't use it |
+| `CLOUDKIT_MANAGEMENT_TOKEN` | For the CloudKit schema workflow; see [CloudKit management token](#cloudkit-management-token) |
 
-**F. Build**
+**F. iPhone, iPad and Mac** (once, before the first iOS/macOS upload)
+
+An App Store Connect API key can't create or assign App Groups (Xcode's request comes back `NOT_AUTHORIZED`), so the group is set up by hand. The workflow creates the Widget and Safari extension App IDs itself.
+
+At developer.apple.com > Account > Certificates, IDs & Profiles > Identifiers:
+1. Click **+** > **App Groups** > Continue. Description `WuTube`, identifier `group.com.lukesanabria.Unwatched`. Continue, then Register.
+2. Open the App ID `com.lukesanabria.Unwatched`. Tick **App Groups** and **Siri**. Next to App Groups click **Configure** (or **Edit**), tick `group.com.lukesanabria.Unwatched`, Continue, then **Save** (confirm if asked).
+3. Click **+** > **App IDs** > **App** > Continue. Description `WuTube Share Extension`, Bundle ID **Explicit** `com.lukesanabria.Unwatched.ShareExtension`. Tick **App Groups**. Continue, Register. Open it again, click **Configure** next to App Groups, tick `group.com.lukesanabria.Unwatched`, Continue, Save.
+
+At appstoreconnect.apple.com > Apps > your app:
+4. In the sidebar, click **Add Platform** (the **+** next to the platform list) > **iOS**. Do it again for **macOS**. The iOS platform covers iPhone and iPad.
+
+**G. Build**
 1. github.com/lukesanabria/Unwatched > Actions > **tvOS TestFlight** > **Run workflow** > branch `main` > Run workflow.
-2. Wait for it to finish (about 15 minutes), then 5 to 30 minutes for Apple to process the build.
+2. For iPhone, iPad and Mac: Actions > **iOS and macOS TestFlight** > **Run workflow** > branch `main`, platforms `both` > Run workflow.
+3. Wait for it to finish (about 15 minutes for tvOS, 25 for iOS/macOS), then 5 to 30 minutes for Apple to process the build.
 
-**G. Testers** at appstoreconnect.apple.com > your app > TestFlight
+**H. Testers** at appstoreconnect.apple.com > your app > TestFlight
 1. The second person has to be on your App Store Connect team to be an *internal* tester (no review needed). Invite them at Users and Access > **+**, role **Developer** (or Marketing).
 2. TestFlight > Internal Testing > **+** > group name `Family` > add both people. Turn on automatic distribution so every new build reaches them.
-3. On each Apple TV, install **TestFlight** from the App Store, sign in with the invited Apple Account, and install WuTube.
+3. On each Apple TV, iPhone, iPad and Mac, install **TestFlight** from the App Store, sign in with the invited Apple Account, and install WuTube.
 
-## iCloud on TestFlight
+## iCloud sync
 
-TestFlight builds use the container's **production** CloudKit environment. A new container has no production schema until one is deployed from development, and that normally happens by running a development build from Xcode. Until then, iCloud sync between Apple TVs doesn't work; each TV keeps its data locally.
+Each person's subscriptions and queue sync through **their own** iCloud account: on the Apple TV the app follows the current Apple TV user (see [One Apple TV, two people](#one-apple-tv-two-people)), and on iPhone, iPad and Mac it uses the Apple Account signed in to that device. Luke and MJ never see each other's data, and they don't need to share an Apple Family.
 
-The app doesn't need it: search, subscriptions and the queue all run on the TV's local store, and iCloud sync is off by default. It can be turned on under Settings > iCloud Sync once a production schema exists; it takes effect the next time the app opens.
+Sync is on by default on Apple TV (Settings > iCloud Sync turns it off). On iPhone, iPad and Mac the app offers to turn it on (Settings > iCloud Sync).
+
+### Production schema
+
+TestFlight builds use the container's **production** CloudKit environment, which has no schema until one is deployed. Until then sync does nothing (each device keeps working on its own data). `xcrun cktool` can only write to the **development** environment, so getting a schema into production takes these steps, once (and again only when the data model changes):
+
+1. **Token.** Make a CloudKit management token and store it as a secret (below).
+2. **Bootstrap build.** Actions > **iOS and macOS TestFlight** > Run workflow with platforms `macos` (or `ios`) and **cloudkit_schema_bootstrap** ticked. That build points CloudKit at the development environment and, on launch, pushes the full schema for every data model there (Apple's `initializeCloudKitSchema`). Install it from TestFlight, open it once while signed in to iCloud, wait a minute, quit. Then install a normal build again (its library is local only).
+3. **Export.** Actions > **CloudKit schema** > Run workflow > action `export`. It reads the development schema and opens a pull request that saves it as `cloudkit/schema.ckdb`. Merge it.
+4. **Deploy.** Actions > **CloudKit schema** > Run workflow > action `deploy`. It imports `cloudkit/schema.ckdb` into development, then tries production. When production refuses (cktool's documented limit), the run summary says so; then open [CloudKit Console](https://icloud.developer.apple.com/dashboard/), choose `iCloud.com.lukesanabria.Unwatched`, choose **Deploy Schema Changes...**, check the list and click **Deploy**. Run `deploy` again to confirm production matches.
+
+Not yet verified: whether App Store Connect accepts the bootstrap build signed for the development environment. If the upload is refused, use the same steps but run any development-signed build once instead (that needs Xcode).
+
+### CloudKit management token
+
+1. Open [CloudKit Console](https://icloud.developer.apple.com/dashboard/) and sign in with the developer account.
+2. Open the account menu (your name or initials, top right) > **Settings**. Apple's docs call this "the Settings section for your user account".
+3. Under **Tokens** (management tokens), click **+** / **Generate Management Token**. Name it `GitHub Actions` and create it. Copy the token right away; it isn't shown again.
+4. github.com/lukesanabria/Unwatched > Settings > Secrets and variables > Actions > New repository secret. Name **`CLOUDKIT_MANAGEMENT_TOKEN`**, value: the token.
+
+The workflow also uses `APPLE_TEAM_ID`, which already exists.
+
+## One Apple TV, two people
+
+The Apple TV app has the User Management capability with **Run as Current User** (`com.apple.developer.user-management` = `runs-as-current-user`). Apple's docs say this gives the app "access to data for the current user in keychain, preferences, iCloud, and Game Center", so when the Apple TV switches user, WuTube relaunches as that user, with that user's local library and that user's iCloud account for sync. (The "one iCloud account per Apple TV" limit people mention applies to system features such as iCloud Photos, which only the default user gets.)
+
+What each person needs on the Apple TV:
+1. Settings > Profiles and Accounts (older tvOS: Users and Accounts): each person has their **own profile with their own Apple Account** (not a managed profile without an Apple Account), signed in to iCloud.
+2. Switch user from Control Center (hold the TV button) before opening WuTube.
+3. Each person installs WuTube from TestFlight with their own invited Apple Account.
+
+## Importing YouTube subscriptions (iPhone, iPad, Mac)
+
+Settings > Import Subscriptions (on the Mac also File > Import Subscriptions) opens the import screen:
+- **Import from YouTube**: sign in to YouTube in the app; it reads the channels you're subscribed to.
+- **Import Podcasts** (also takes files): pick an OPML file, or Google Takeout's YouTube `subscriptions.csv`. To get the CSV: takeout.google.com > Deselect all > tick **YouTube and YouTube Music** > "All YouTube data included" > keep only **subscriptions** > Next > Create export; unzip, the file is `YouTube and YouTube Music/subscriptions/subscriptions.csv`.
+
+Pick the channels to keep and confirm. With iCloud sync on, they reach the person's Apple TV profile too.
