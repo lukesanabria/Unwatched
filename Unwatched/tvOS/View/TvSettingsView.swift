@@ -9,7 +9,7 @@ import UnwatchedShared
 struct TvSettingsView: View {
     @AppStorage(Const.markAsWatched) var markAsWatched: Bool = false
     @AppStorage(Const.tvSkipSponsorSegments) var skipSponsorSegments: Bool = true
-    @AppStorage(Const.enableIcloudSync) var enableIcloudSync: Bool = false
+    @AppStorage(Const.enableIcloudSync) var enableIcloudSync: Bool = true
     @State var playbackSpeed = CloudKeyValueStore.defaultPlaybackSpeed
 
     private let speeds = SpeedHelper.selectable
