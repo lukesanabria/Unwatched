@@ -9,9 +9,6 @@ name: iOS and macOS TestFlight
 # and optionally YOUTUBE_API_KEY. See docs/TESTFLIGHT.md.
 
 on:
-  # TEMPORARY: lets the new workflow run from this branch before it exists on main.
-  push:
-    branches: [lukesanabria/ios-macos-testflight]
   workflow_dispatch:
     inputs:
       platforms:
