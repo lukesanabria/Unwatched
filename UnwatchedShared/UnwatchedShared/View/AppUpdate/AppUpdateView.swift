@@ -8,6 +8,9 @@
 
 import SwiftUI
 
+// Not on watchOS: the framework is built for the Watch app too, which has no TestFlight flow.
+#if !os(watchOS)
+
 public struct AppUpdateView: View {
     let checker: AppUpdateChecker
     @Environment(\.openURL) private var openURL
@@ -298,3 +301,4 @@ public struct AppUpdateSettingsRow: View {
         return "\(installed). This is the newest build."
     }
 }
+#endif
