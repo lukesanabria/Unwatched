@@ -22,6 +22,14 @@ struct LibraryVideoSection: View {
                 LibraryNavListItem("sideloads",
                                    systemName: "arrow.forward.circle.fill")
             }
+            #if os(iOS)
+            if VideoDownloadManager.isSupported {
+                NavigationLink(value: LibraryDestination.downloads) {
+                    LibraryNavListItem("Downloads",
+                                       systemName: "arrow.down.circle.fill")
+                }
+            }
+            #endif
         }
         .symbolVariant(.fill)
     }

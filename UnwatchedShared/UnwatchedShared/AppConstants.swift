@@ -204,6 +204,10 @@ public struct Const {
 
     public static let podcastDownloadSessionId = bundleId + ".podcastDownloads"
 
+    /// Videos downloaded on command for offline viewing (see `VideoDownloadManager`).
+    public static let videoDownloadHLSSessionId = bundleId + ".videoDownloads.hls"
+    public static let videoDownloadFileSessionId = bundleId + ".videoDownloads.file"
+
     // "Trim silence" drops the samples inside a pause as the episode plays (see `SilenceRemover`).
 
     /// A block counts as quiet when no sample in it peaks above this.

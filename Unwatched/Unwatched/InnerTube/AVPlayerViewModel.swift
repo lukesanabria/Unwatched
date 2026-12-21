@@ -364,7 +364,8 @@ final class AVPlayerViewModel: PlayerBackend {
         #endif
 
         // Use a pre-built item if the prefetch completed for this video and its URLs haven't expired.
-        if let pre = prefetchManager.consumeResult(for: videoId), pre.playerInfo?.streamsExpired != true {
+        if VideoDownloadManager.shared.playableUrl(for: videoId) == nil,
+           let pre = prefetchManager.consumeResult(for: videoId), pre.playerInfo?.streamsExpired != true {
             loadTask = Task { await self.applyPrefetchResult(pre, videoId: videoId) }
             return
         }

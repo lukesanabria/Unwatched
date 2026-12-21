@@ -126,6 +126,8 @@ struct VideoListItemMoreMenuView: View {
             VideoTagMenu(videoData: videoData)
                 .symbolVariant(.fill)
 
+            VideoDownloadMenuButton(video: videoData)
+
             Divider()
 
             if videoData.hasInboxEntry != true {

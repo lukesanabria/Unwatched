@@ -75,6 +75,10 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
+        if VideoDownloadManager.handlesBackgroundSession(identifier) {
+            VideoDownloadManager.shared.handleBackgroundEvents(identifier: identifier, completion: completionHandler)
+            return
+        }
         guard identifier == Const.podcastDownloadSessionId, DataProvider.shared.openFailure == nil else {
             completionHandler()
             return
