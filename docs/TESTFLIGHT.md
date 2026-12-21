@@ -1,8 +1,10 @@
-# TestFlight builds of Unwatched TV (no Xcode needed)
+# TestFlight builds of WuTube (no Xcode needed)
+
+WuTube is the display name; the code, targets and identifiers keep the upstream name Unwatched.
 
 Everything builds in GitHub Actions:
 
-- **tvOS build** (`.github/workflows/tvos-build.yml`) compiles UnwatchedTV unsigned on every push and pull request.
+- **tvOS build** (`.github/workflows/tvos-build.yml`) compiles the WuTube Apple TV app (target `UnwatchedTV`) unsigned on every push and pull request.
 - **tvOS TestFlight** (`.github/workflows/tvos-testflight.yml`) archives, signs and uploads to TestFlight. You start it by hand from the Actions tab. The build number is the workflow's run number.
 
 ## Our identifiers
@@ -28,7 +30,7 @@ The App Store Connect API can't create an app record or an API key, so these ste
 
 **B. App record** at appstoreconnect.apple.com > Apps
 1. Click **+** > **New App**.
-2. Platform **tvOS**. Name: anything unused on the App Store, e.g. `Unwatched TV (Private)`. Primary language English. Bundle ID `com.lukesanabria.Unwatched`. SKU `unwatched-tv`. User access: Full Access. Click Create.
+2. Platform **tvOS**. Name: anything unused on the App Store, e.g. `WuTube`. (An existing record named `Unwatched TV (Private)` can be renamed at App Information > Name; the name on the device comes from the app itself.) Primary language English. Bundle ID `com.lukesanabria.Unwatched`. SKU `unwatched-tv`. User access: Full Access. Click Create.
 
 **C. API key** at appstoreconnect.apple.com > Users and Access > Integrations > App Store Connect API
 1. Under **Team Keys**, click **+** (the first time, click "Request Access" and accept).
@@ -54,7 +56,7 @@ The App Store Connect API can't create an app record or an API key, so these ste
 **G. Testers** at appstoreconnect.apple.com > your app > TestFlight
 1. The second person has to be on your App Store Connect team to be an *internal* tester (no review needed). Invite them at Users and Access > **+**, role **Developer** (or Marketing).
 2. TestFlight > Internal Testing > **+** > group name `Family` > add both people. Turn on automatic distribution so every new build reaches them.
-3. On each Apple TV, install **TestFlight** from the App Store, sign in with the invited Apple Account, and install Unwatched.
+3. On each Apple TV, install **TestFlight** from the App Store, sign in with the invited Apple Account, and install WuTube.
 
 ## iCloud on TestFlight
 
