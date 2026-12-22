@@ -78,6 +78,13 @@ extension PlayerManager {
         defaults.set(PlayerTypeSetting.storedPrevious.rawValue, forKey: Const.playerType)
     }
 
+    @MainActor
+    func startNativeFallback() {
+        PlayerTypeSetting.select(.native)
+        nativeFallbackActive = true
+        PlayerSwitchManager.shared.handleSettingChanged()
+    }
+
     /// Returns whether the native player took over, or already had.
     @MainActor
     func standInWithNativePlayer() -> Bool {
@@ -88,9 +95,7 @@ extension PlayerManager {
             return false
         }
         Log.player.info("nativeFallback: the web player failed, switching to the native player")
-        PlayerTypeSetting.select(.native)
-        nativeFallbackActive = true
-        PlayerSwitchManager.shared.handleSettingChanged()
+        startNativeFallback()
         return true
     }
 
@@ -107,9 +112,7 @@ extension PlayerManager {
             return
         }
         Log.player.info("nativeFallback: background video change, switching to the native player")
-        PlayerTypeSetting.select(.native)
-        nativeFallbackActive = true
-        PlayerSwitchManager.shared.handleSettingChanged()
+        startNativeFallback()
     }
     #endif
 }

@@ -101,7 +101,12 @@ import UnwatchedShared
         guard let webView = commandTarget("PLAY") else { return }
         // The page plays on the app's session, so the mode that makes AirPods pause on speech rather than duck has
         // to be set here too; WebKit's own default is not `.spokenAudio`.
+        #if os(iOS)
+        // only an active session gets route changes; activating later would interrupt the page
+        PlayerAudioSession.activate()
+        #else
         PlayerAudioSession.configure()
+        #endif
         startGeneration += 1
         let generation = startGeneration
         runningStart = generation
