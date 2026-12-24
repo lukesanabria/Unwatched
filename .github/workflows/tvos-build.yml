@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Intel image: the arm64 macos-26 pool has had no capacity since 2026-12-21.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

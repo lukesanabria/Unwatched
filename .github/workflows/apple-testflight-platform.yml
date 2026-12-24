@@ -126,7 +126,9 @@ jobs:
     name: TestFlight
     # Exported with Xcode 26: Xcode 27's export fails App Store Connect API key authentication
     # ("Authentication failed ... bearer token") with the same key that works here and in tvOS.
-    runs-on: macos-26
+    # Intel image: GitHub's arm64 macOS pool (macos-26) has had no capacity since 2026-12-21, so
+    # jobs there were cancelled unstarted ("not acquired by Runner of type hosted").
+    runs-on: macos-26-intel
     # Up to 75 of these minutes are spent waiting for Apple's processing
     timeout-minutes: 120
     permissions:
