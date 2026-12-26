@@ -1,0 +1,40 @@
+name: tmp probe CloudKit schema
+on:
+  push:
+    branches: [tmp/probe-schema]
+jobs:
+  probe:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: scripts/ci/write-credentials.sh
+      - name: Build UnwatchedShared for macOS
+        run: |
+          set -o pipefail
+          xcodebuild build -project UnwatchedShared/UnwatchedShared.xcodeproj -target UnwatchedShared \
+            -configuration Release -sdk macosx SYMROOT="$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -30
+          ls "$RUNNER_TEMP/build/Release"
+      - name: Probe
+        run: |
+          F="$RUNNER_TEMP/build/Release"
+          xcrun swiftc -O -parse-as-library -F "$F" -framework UnwatchedShared \
+            -Xlinker -rpath -Xlinker "$F" scripts/cloudkit/ModelProbe.swift -o "$RUNNER_TEMP/probe" 2>&1 | tail -20 || \
+          xcrun swiftc -F "$F" -framework UnwatchedShared -Xlinker -rpath -Xlinker "$F" scripts/cloudkit/ModelProbe.swift -o "$RUNNER_TEMP/probe"
+          start=$(date "+%Y-%m-%d %H:%M:%S")
+          "$RUNNER_TEMP/probe" model.json 2>&1 | tail -200 | tee probe.out || true
+          sleep 3
+          log show --start "$start" --info --debug --style compact --predicate 'process == "probe"' > probe.log 2>&1 || true
+          wc -l probe.log; grep -i -E "schema|record|CD_|error" probe.log | head -300
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: |
+            model.json
+            probe.out
+            probe.log
