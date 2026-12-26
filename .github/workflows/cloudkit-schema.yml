@@ -3,8 +3,11 @@ name: CloudKit schema
 # Manages the schema of iCloud.com.lukesanabria.Unwatched with xcrun cktool. Run it from the
 # Actions tab.
 #
-#   export  Reads the development schema (after the schema bootstrap build ran once) and opens a
-#           pull request that saves it as cloudkit/schema.ckdb.
+#   generate  Builds cloudkit/schema.ckdb from the SwiftData models (scripts/cloudkit), checks it
+#             with cktool validate-schema against development, and opens a pull request when it
+#             changed. Run it after changing a synced model.
+#   export  Reads the development schema and opens a pull request that saves it as
+#           cloudkit/schema.ckdb.
 #   deploy  Imports cloudkit/schema.ckdb into the development environment, then tries to put it
 #           in production. cktool can only write to development, so when production refuses,
 #           the summary links the one CloudKit Console button that deploys it.
@@ -19,7 +22,7 @@ on:
       action:
         description: What to do
         type: choice
-        options: [deploy, export]
+        options: [deploy, generate, export]
         default: deploy
 
 permissions:
@@ -66,6 +69,16 @@ jobs:
       - name: Save management token
         run: scripts/ci/cktool-save-token.sh
 
+      - name: Generate schema from the models
+        if: env.ACTION == 'generate'
+        run: |
+          scripts/cloudkit/generate-schema.sh "$SCHEMA_FILE"
+          xcrun cktool validate-schema \
+            --team-id "$APPLE_TEAM_ID" \
+            --container-id "$CONTAINER_ID" \
+            --environment development \
+            --file "$SCHEMA_FILE"
+
       - name: Export development schema
         if: env.ACTION == 'export'
         run: |
@@ -84,7 +97,7 @@ jobs:
           fi
 
       - name: Open a pull request with the schema
-        if: env.ACTION == 'export'
+        if: env.ACTION == 'export' || env.ACTION == 'generate'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -97,11 +110,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           git add "$SCHEMA_FILE"
-          git commit -m "cloudkit: save the development schema"
+          git commit -m "cloudkit: save the $ACTION schema"
           git push origin "$branch"
           url=$(gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
-            --title "cloudkit: save the development schema" \
-            --body "Exported from the development environment of $CONTAINER_ID by the CloudKit schema workflow. Merge it, then run the workflow with **deploy**.")
+            --title "cloudkit: save the $ACTION schema" \
+            --body "Made by the CloudKit schema workflow ($ACTION) for $CONTAINER_ID. Merge it, then run the workflow with **deploy**.")
           echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Import schema into development
