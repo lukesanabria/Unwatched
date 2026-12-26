@@ -22,8 +22,6 @@ jobs:
       - name: Probe
         run: |
           F="$RUNNER_TEMP/build/Release"
-          xcrun swiftc -O -parse-as-library -F "$F" -framework UnwatchedShared \
-            -Xlinker -rpath -Xlinker "$F" scripts/cloudkit/ModelProbe.swift -o "$RUNNER_TEMP/probe" 2>&1 | tail -20 || \
           xcrun swiftc -F "$F" -framework UnwatchedShared -Xlinker -rpath -Xlinker "$F" scripts/cloudkit/ModelProbe.swift -o "$RUNNER_TEMP/probe"
           start=$(date "+%Y-%m-%d %H:%M:%S")
           "$RUNNER_TEMP/probe" model.json 2>&1 | tail -200 | tee probe.out || true
