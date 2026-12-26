@@ -7,6 +7,7 @@ import SwiftUI
 import UnwatchedShared
 
 struct VideoListItemMoreMenuView: View {
+    @Environment(\.modelContext) private var modelContext
     @AppStorage(Const.themeColor) var theme = ThemeColor()
     @Environment(\.pageForegroundColor) var pageForegroundColor
     @AppStorage(Const.browserDisplayMode) var browserDisplayMode: BrowserDisplayMode = .inApp
@@ -60,6 +61,8 @@ struct VideoListItemMoreMenuView: View {
                 )
             }
             .controlGroupStyle(.compactMenu)
+            // near the top, so it's found without scrolling the menu
+            downloadButton
             if playlistAction != nil {
                 viewPlaylistButton
                 Divider()
@@ -126,8 +129,6 @@ struct VideoListItemMoreMenuView: View {
             VideoTagMenu(videoData: videoData)
                 .symbolVariant(.fill)
 
-            VideoDownloadMenuButton(video: videoData)
-
             Divider()
 
             if videoData.hasInboxEntry != true {
@@ -169,6 +170,13 @@ struct VideoListItemMoreMenuView: View {
         #else
         .tint(pageForegroundColor ?? theme.color)
         #endif
+    }
+
+    /// Downloading also puts the video in the queue, where it plays from offline.
+    private var downloadButton: some View {
+        VideoDownloadMenuButton(video: videoData) {
+            VideoService.downloadForOffline(videoData, modelContext: modelContext)
+        }
     }
 
     var shareUrl: URL? {

@@ -126,8 +126,13 @@ Pick the channels to keep and confirm. With iCloud sync on, they reach the perso
 
 Downloads only happen when you ask; nothing downloads on its own.
 
-- **Download a video:** long-press it in the queue or any list (or open its ⋯ menu, or the menu on its detail page) > **Download**. The same menu cancels a running download or deletes a finished one.
-- **Downloads list:** Library > **Downloads** shows progress, failures (tap ↻ to retry), size per video and the total. Swipe to cancel or delete; **Delete All** in the toolbar.
+- **Download a video:** open its menu and choose **Download**, the first item under the row of queue buttons. The same item cancels a running download or deletes a finished one.
+  - **Library lists, inbox, search, channels:** long-press the video.
+  - **Queue:** swipe the video left and tap **⋯**. Long-press in the queue starts reordering by default; to get the long-press menu there too, turn on Settings > Queue > **Enable Context Menu**.
+  - **Detail page:** the **⋯** menu at the top.
+- **Downloading also queues the video:** it's added to the end of the queue. A video already in the queue keeps its place, and whatever is playing keeps playing. Deleting a download leaves the video in the queue.
+- **Downloads list:** Library > **Downloads** shows progress, failures (tap ↻ to retry), size per video and the total. Tap a finished download to play it, also offline. Swipe to cancel or delete; **Delete All** in the toolbar.
 - **Quality:** the same stream the Apple TV plays (VISIONOS client HLS, H.264 up to 1080p). When a video has no HLS stream, the 360p file is saved instead (marked "360p"). Stream links expire after a few hours, so a download starts right away and keeps going in the background; one that fails says so in the list and can be retried.
 - **Playback:** a downloaded video always plays from the device (even online), in the native player. SponsorBlock sponsor and self-promotion segments are saved with the download and skipped offline.
-- Downloaded videos show a ↓ badge on their thumbnail. Downloads stay on that device: they don't sync through iCloud and aren't backed up. Not available on the Mac.
+- **Badge:** in the queue and every list, a downloaded video has a white ↓ in a dark badge at the bottom left of its thumbnail. While it downloads the badge is a ring that fills up; a yellow ⚠︎ means it failed.
+- Downloads stay on that device: they don't sync through iCloud and aren't backed up. Not available on the Mac.
