@@ -760,3 +760,37 @@ private enum PendingVideoUpdates {
         }
     }
 }
+
+// MARK: - Offline downloads
+
+extension VideoService {
+    /// Starts the offline download the viewer asked for and puts the video at the end of the queue, where it plays
+    /// from. A video already in the queue keeps its place; nothing playing is touched.
+    @MainActor
+    static func downloadForOffline(_ videoData: VideoData, modelContext: ModelContext) {
+        guard VideoDownloadManager.isSupported, !videoData.isPodcast else { return }
+        if let video = getVideoModel(from: videoData, modelContext: modelContext), video.queueEntry == nil {
+            addToBottomQueue(video: video, modelContext: modelContext)
+        }
+        VideoDownloadManager.shared.download(videoData)
+    }
+
+    /// The downloaded video's model for playing it. A download started before downloads joined the queue may have
+    /// come from search without the video ever being stored: it's made from the download record then, which works
+    /// offline too.
+    @MainActor
+    static func video(for record: VideoDownloadRecord, modelContext: ModelContext) -> Video? {
+        if let video = getVideo(for: record.youtubeId, modelContext: modelContext) {
+            return video
+        }
+        let data = SendableVideo(
+            youtubeId: record.youtubeId,
+            title: record.title,
+            url: YoutubeUrlParser.watchUrl(youtubeId: record.youtubeId),
+            thumbnailUrl: record.thumbnailUrl,
+            feedTitle: record.channelTitle,
+            duration: record.duration
+        )
+        return getVideoModel(from: data, modelContext: modelContext)
+    }
+}
