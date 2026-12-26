@@ -7,6 +7,11 @@ name: iOS and macOS TestFlight
 #
 # Same secrets as tvos-testflight.yml: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID,
 # and optionally YOUTUBE_API_KEY. See docs/TESTFLIGHT.md.
+#
+# After each platform's upload it waits until Apple has processed the build and it's out to the
+# TestFlight group, then publishes it to version.json on the app-version branch, so older
+# installs show the full-screen "update WuTube" screen. Schema bootstrap builds are never
+# announced.
 
 on:
   workflow_dispatch:
@@ -24,6 +29,18 @@ on:
         description: Embed the Apple Watch app in the iOS build (needs its own App ID with iCloud)
         type: boolean
         default: false
+      announce_update:
+        description: Show the update screen on older installs once this build is in TestFlight
+        type: boolean
+        default: true
+      update_required:
+        description: Required update (the update screen has no Later button)
+        type: boolean
+        default: false
+      update_message:
+        description: Optional note on the update screen
+        type: string
+        default: ''
 
 concurrency:
   group: apple-testflight-${{ github.ref }}
@@ -44,7 +61,12 @@ jobs:
       platform: ios
       cloudkit_schema_bootstrap: ${{ inputs.cloudkit_schema_bootstrap }}
       include_watch_app: ${{ inputs.include_watch_app }}
+      announce_update: ${{ inputs.announce_update }}
+      update_required: ${{ inputs.update_required }}
+      update_message: ${{ inputs.update_message }}
     secrets: inherit
+    permissions:
+      contents: write # the upload job publishes version.json on the app-version branch
 
   macos:
     name: macOS
@@ -55,4 +77,9 @@ jobs:
       platform: macos
       cloudkit_schema_bootstrap: ${{ inputs.cloudkit_schema_bootstrap }}
       include_watch_app: ${{ inputs.include_watch_app }}
+      announce_update: ${{ inputs.announce_update }}
+      update_required: ${{ inputs.update_required }}
+      update_message: ${{ inputs.update_message }}
     secrets: inherit
+    permissions:
+      contents: write # the upload job publishes version.json on the app-version branch

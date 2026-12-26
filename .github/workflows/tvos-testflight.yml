@@ -13,9 +13,26 @@ name: tvOS TestFlight
 #
 # The API key needs the Admin role: only Admin keys may create the cloud-managed distribution
 # certificate that automatic signing uses.
+#
+# After the upload it waits until Apple has processed the build and it's out to the TestFlight
+# group, then publishes it to version.json on the app-version branch. Older installs of WuTube
+# read that file and show a full-screen "update WuTube" screen (see docs/TESTFLIGHT.md).
 
 on:
   workflow_dispatch:
+    inputs:
+      announce_update:
+        description: Show the update screen on older installs once this build is in TestFlight
+        type: boolean
+        default: true
+      update_required:
+        description: Required update (the update screen has no Later button)
+        type: boolean
+        default: false
+      update_message:
+        description: Optional note on the update screen
+        type: string
+        default: ''
 
 concurrency:
   group: tvos-testflight
@@ -24,7 +41,10 @@ concurrency:
 jobs:
   testflight:
     runs-on: macos-26
-    timeout-minutes: 90
+    # About 15 minutes to build and upload, then up to 75 minutes waiting for Apple's processing
+    timeout-minutes: 120
+    permissions:
+      contents: write # publishes version.json on the app-version branch
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -140,6 +160,24 @@ jobs:
       - name: Show export errors
         if: failure()
         run: grep -E -i -B2 -A6 "error" export.log | head -200 || true
+
+      - name: Wait for TestFlight processing
+        id: processed
+        if: inputs.announce_update
+        run: python3 scripts/ci/asc-wait-for-build.py --platform tvos --build "$BUILD_NUMBER"
+
+      - name: Announce update to installed apps
+        if: inputs.announce_update
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.processed.outputs.version }}
+          APP_ID: ${{ steps.processed.outputs.app_id }}
+          UPDATE_MESSAGE: ${{ inputs.update_message }}
+          UPDATE_REQUIRED: ${{ inputs.update_required }}
+        run: |
+          python3 scripts/ci/publish-app-version.py --platform tvos --build "$BUILD_NUMBER" \
+            --version "$VERSION" --app-id "$APP_ID" \
+            --message "$UPDATE_MESSAGE" --required "$UPDATE_REQUIRED"
 
       - name: Remove API key
         if: always()

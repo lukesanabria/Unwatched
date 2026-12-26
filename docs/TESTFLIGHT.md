@@ -8,6 +8,7 @@ Everything builds in GitHub Actions:
 - **tvOS TestFlight** (`.github/workflows/tvos-testflight.yml`) archives, signs and uploads to TestFlight. You start it by hand from the Actions tab. The build number is the workflow's run number.
 - **iOS and macOS build** (`.github/workflows/apple-build.yml`) compiles the iPhone/iPad and Mac app unsigned on every push and pull request. It runs on GitHub's `xcode-27` image, because the iOS/macOS code uses iOS 27.1 SDK APIs.
 - **iOS and macOS TestFlight** (`.github/workflows/apple-testflight.yml`) archives the iPhone/iPad and Mac app with Xcode 27, then exports and uploads it with Xcode 26 (Xcode 27's export fails API-key sign-in). Started by hand; choose both, ios or macos. Each platform archives and uploads on its own (steps in `apple-testflight-platform.yml`), so a failed macOS archive doesn't stop the iOS upload; with both, macOS starts after iOS to stay under the macOS runner limit. If a job fails with "The job was not acquired by Runner of type hosted", GitHub had no free macOS runner (a capacity problem, not a workflow bug): open the run and click **Re-run failed jobs**, which re-runs only the platform that failed. Archive and upload are two jobs because no runner image has both Xcode 27 (needed to archive) and Xcode 26 (needed for the export that works).
+- After each TestFlight upload, the workflow waits until the build is installable and then tells older installs to update. See [Update screen](#update-screen).
 - **CloudKit schema** (`.github/workflows/cloudkit-schema.yml`) reads and writes the iCloud container's schema with `xcrun cktool`. See [iCloud sync](#icloud-sync).
 
 All three apps share the bundle ID `com.lukesanabria.Unwatched`, so they are one App Store Connect app (universal purchase) and one iCloud container. Nothing needs a registered device: the archives are built unsigned, signed ad hoc with their entitlements (`scripts/ci/sign-archive-adhoc.sh` for iOS/macOS), and re-signed for the App Store by the export step.
@@ -76,8 +77,31 @@ At appstoreconnect.apple.com > Apps > your app:
 
 **H. Testers** at appstoreconnect.apple.com > your app > TestFlight
 1. The second person has to be on your App Store Connect team to be an *internal* tester (no review needed). Invite them at Users and Access > **+**, role **Developer** (or Marketing).
-2. TestFlight > Internal Testing > **+** > group name `Family` > add both people. Turn on automatic distribution so every new build reaches them.
+2. TestFlight > Internal Testing > **+** > group name `Family` > add both people. Turn on automatic distribution so every new build reaches them. The [update screen](#update-screen) depends on this: a build is only announced once it's in a group.
 3. On each Apple TV, iPhone, iPad and Mac, install **TestFlight** from the App Store, sign in with the invited Apple Account, and install WuTube.
+
+## Update screen
+
+When a newer TestFlight build is out, WuTube covers the whole screen with "A new version of WuTube is ready", the installed and new version, and how to update. Nobody has to be told to update.
+
+- **iPhone, iPad, Mac:** an **Open TestFlight** button opens WuTube's page in TestFlight; tap or click Update there.
+- **Apple TV:** the screen says to press the TV button, open the TestFlight app, select WuTube and choose Update.
+- **Later** hides it until the next day (or until an even newer build). A required update has no Later button.
+- The app checks on launch and when it comes back to the foreground (at most every 3 hours). Offline or when GitHub can't be reached, it shows nothing (or what it learned last time).
+- **Settings > Check for WuTube Update** checks right away and shows the installed build. **Preview Update Screen** shows the screen with sample data (on Apple TV it's a button under the check; on iPhone/iPad/Mac long-press or right-click the row).
+
+### How it's published
+
+The TestFlight workflows do it after a successful upload:
+1. **Wait for TestFlight processing** polls the App Store Connect API (same API key) until Apple has processed the build (`VALID`) and it's in the internal TestFlight group (up to 75 minutes). Failed uploads never get here. Schema bootstrap builds are never announced.
+2. **Announce update to installed apps** writes the build to [`version.json`](https://github.com/lukesanabria/Unwatched/blob/app-version/version.json) on the `app-version` branch (created on first use; it holds only that file). The apps read it from `raw.githubusercontent.com`, which can lag up to 5 minutes. Commits made by the workflow's token don't start any workflow, and nothing on that branch is built.
+
+When starting **tvOS TestFlight** or **iOS and macOS TestFlight**, three options control it:
+- **announce_update** (on by default): untick for a build nobody should be told about.
+- **update_required**: builds older than this one must update (no Later button). It stays in force for later builds until a newer required one.
+- **update_message**: a short note shown on the screen, e.g. "Fixes playback on Apple TV".
+
+If the wait step times out (Apple was slow, or the build wasn't added to a group), open the run and click **Re-run failed jobs** once the build shows in TestFlight. To announce or change something by hand, edit `version.json` on the `app-version` branch in GitHub's web editor: each platform (`tvos`, `ios`, `macos`) has `build` (CFBundleVersion), `version`, `message`, `minimumBuild` and `appStoreId`.
 
 ## iCloud sync
 

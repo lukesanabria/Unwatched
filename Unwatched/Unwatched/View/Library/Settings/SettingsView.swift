@@ -140,6 +140,10 @@ struct SettingsView: View {
                             Label("copyUrl", systemImage: "document.on.document.fill")
                         }
                     }
+                    #if !os(visionOS)
+                    AppUpdateSettingsRow()
+                        .settingsListRow()
+                    #endif
                 }
                 .myListInsetBackground()
 

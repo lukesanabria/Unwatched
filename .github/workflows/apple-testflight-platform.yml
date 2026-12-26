@@ -17,6 +17,16 @@ on:
       include_watch_app:
         type: boolean
         default: false
+      announce_update:
+        description: After the upload, wait for processing and publish the build to version.json
+        type: boolean
+        default: true
+      update_required:
+        type: boolean
+        default: false
+      update_message:
+        type: string
+        default: ''
 
 jobs:
   archive:
@@ -24,6 +34,8 @@ jobs:
     # The iOS/macOS code uses iOS 27.1 SDK APIs, so it needs Xcode 27 (the xcode-27 image).
     runs-on: xcode-27
     timeout-minutes: 90
+    permissions:
+      contents: read
     env:
       PLATFORM: ${{ inputs.platform }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -112,10 +124,15 @@ jobs:
   upload:
     needs: archive
     name: TestFlight
+    # Exported with Xcode 26: Xcode 27's export fails App Store Connect API key authentication
+    # ("Authentication failed ... bearer token") with the same key that works here and in tvOS.
     # Intel image: GitHub's arm64 macOS pool (macos-26) has had no capacity since 2026-12-21, so
     # jobs there were cancelled unstarted ("not acquired by Runner of type hosted").
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    # Up to 75 of these minutes are spent waiting for Apple's processing
+    timeout-minutes: 120
+    permissions:
+      contents: write # publishes version.json on the app-version branch
     env:
       PLATFORM: ${{ inputs.platform }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -125,6 +142,8 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}
       SCHEMA_BOOTSTRAP: ${{ inputs.cloudkit_schema_bootstrap }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Select latest Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -192,6 +211,25 @@ jobs:
           ls "$logs"
           grep -h -i -E "error|status code|statusCode|40[0-9] |forbidden|unauthori|NOT_AUTHORIZED|FORBIDDEN|capabilit|appGroup|app group|ENTITY|request" "$logs"/IDEDistribution*.log \
             | grep -v -i "bearer ey" | tail -150 || true
+
+      # Never for schema bootstrap builds: nobody should be told to install those.
+      - name: Wait for TestFlight processing
+        id: processed
+        if: inputs.announce_update && !inputs.cloudkit_schema_bootstrap
+        run: python3 scripts/ci/asc-wait-for-build.py --platform "$PLATFORM" --build "$BUILD_NUMBER"
+
+      - name: Announce update to installed apps
+        if: inputs.announce_update && !inputs.cloudkit_schema_bootstrap
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.processed.outputs.version }}
+          APP_ID: ${{ steps.processed.outputs.app_id }}
+          UPDATE_MESSAGE: ${{ inputs.update_message }}
+          UPDATE_REQUIRED: ${{ inputs.update_required }}
+        run: |
+          python3 scripts/ci/publish-app-version.py --platform "$PLATFORM" --build "$BUILD_NUMBER" \
+            --version "$VERSION" --app-id "$APP_ID" \
+            --message "$UPDATE_MESSAGE" --required "$UPDATE_REQUIRED"
 
       - name: Remove API key
         if: always()
