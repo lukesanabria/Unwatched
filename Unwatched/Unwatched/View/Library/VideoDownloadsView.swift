@@ -71,9 +71,13 @@ struct VideoDownloadsView: View {
         }
     }
 
+    /// Plays the local copy, also offline. The video doesn't need to be in the library or the queue: one downloaded
+    /// from search before downloads joined the queue is stored from its record here.
     private func play(_ record: VideoDownloadRecord) {
         guard record.state == .finished,
-              let video = VideoService.getVideo(for: record.youtubeId, modelContext: modelContext) else { return }
+              let video = VideoService.video(for: record, modelContext: modelContext) else { return }
+        // like tapping a row in any list: what plays sits at the top of the queue
+        VideoService.insertQueueEntries(videos: [video], modelContext: modelContext)
         player.playVideo(video)
         navManager.handlePlay()
     }
