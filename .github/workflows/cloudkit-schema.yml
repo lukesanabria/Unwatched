@@ -11,6 +11,9 @@ name: CloudKit schema
 #   deploy  Imports cloudkit/schema.ckdb into the development environment, then tries to put it
 #           in production. cktool can only write to development, so when production refuses,
 #           the summary links the one CloudKit Console button that deploys it.
+#   verify  Read only. Exports the production schema and compares it with cloudkit/schema.ckdb
+#           (scripts/cloudkit/compare-schema.py). Fails when the export fails or is empty, or
+#           when any record type, field, type, index or grant differs. Imports nothing.
 #
 # Secrets:
 #   CLOUDKIT_MANAGEMENT_TOKEN  CloudKit Console > account menu > Settings > Tokens > + (management)
@@ -22,7 +25,7 @@ on:
       action:
         description: What to do
         type: choice
-        options: [deploy, generate, export]
+        options: [deploy, verify, generate, export]
         default: deploy
 
 permissions:
@@ -130,20 +133,32 @@ jobs:
 
       - name: Deploy schema to production
         if: env.ACTION == 'deploy'
+        # shell: bash adds pipefail. Without it the old `cktool ... | tee` reported tee's exit
+        # status, so a refused import still printed "Deployed".
+        shell: bash
         run: |
-          if xcrun cktool import-schema \
-              --team-id "$APPLE_TEAM_ID" \
-              --container-id "$CONTAINER_ID" \
-              --environment production \
-              --file "$SCHEMA_FILE" 2>&1 | tee production.log; then
-            echo "Deployed $SCHEMA_FILE to production." >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          xcrun cktool import-schema \
+            --team-id "$APPLE_TEAM_ID" \
+            --container-id "$CONTAINER_ID" \
+            --environment production \
+            --file "$SCHEMA_FILE" > production.log 2>&1
+          import_status=$?
+          cat production.log
+          echo "cktool import-schema --environment production exited with $import_status"
+          xcrun cktool export-schema --team-id "$APPLE_TEAM_ID" --container-id "$CONTAINER_ID" \
+            --environment production --output-file production.ckdb
+          if [ -s production.ckdb ] && python3 scripts/cloudkit/compare-schema.py "$SCHEMA_FILE" production.ckdb; then
+            if [ "$import_status" -eq 0 ]; then
+              echo "Deployed $SCHEMA_FILE to production; the production export matches it." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Production already has this schema. Nothing to deploy." >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
-          xcrun cktool export-schema --team-id "$APPLE_TEAM_ID" --container-id "$CONTAINER_ID" \
-            --environment production --output-file production.ckdb || true
-          if [ -f production.ckdb ] && diff -q <(grep -v '^\s*$' production.ckdb) <(grep -v '^\s*$' "$SCHEMA_FILE") >/dev/null; then
-            echo "Production already has this schema. Nothing to deploy." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          if [ "$import_status" -eq 0 ]; then
+            echo "::error::cktool said the production import worked, but the production export doesn't match $SCHEMA_FILE. Run this workflow with verify to see the differences."
+            exit 1
           fi
           {
             echo "### One click left: deploy to production"
@@ -151,9 +166,74 @@ jobs:
             echo "The development environment now has the schema. To put it in production:"
             echo "1. Open https://icloud.developer.apple.com/dashboard/ and choose **$CONTAINER_ID**."
             echo "2. Choose **Deploy Schema Changes...** (under the container's development environment), check the list, then **Deploy**."
-            echo "3. Run this workflow with **deploy** again: it confirms production matches."
+            echo "3. Run this workflow with **verify**: it confirms production matches."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning::cktool can't write to production. Deploy the schema in CloudKit Console (see the run summary)."
+
+      - name: Verify production schema
+        if: env.ACTION == 'verify'
+        shell: bash
+        run: |
+          set +e
+          [ -s "$SCHEMA_FILE" ] || { echo "::error::$SCHEMA_FILE is missing or empty."; exit 1; }
+          xcrun cktool export-schema \
+            --team-id "$APPLE_TEAM_ID" \
+            --container-id "$CONTAINER_ID" \
+            --environment production \
+            --output-file production.ckdb > export.log 2>&1
+          export_status=$?
+          cat export.log
+          if [ "$export_status" -ne 0 ]; then
+            {
+              echo "### Production export failed"
+              echo "cktool export-schema exited with $export_status:"
+              echo '```'
+              cat export.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::cktool couldn't export the production schema (exit $export_status): $(tail -1 export.log)"
+            exit 1
+          fi
+          if [ ! -s production.ckdb ]; then
+            echo "### Production export is empty" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::cktool exported an empty production schema."
+            exit 1
+          fi
+          python3 scripts/cloudkit/compare-schema.py "$SCHEMA_FILE" production.ckdb > compare.txt 2>&1
+          compare_status=$?
+          diff -u "$SCHEMA_FILE" production.ckdb > raw.diff
+          echo "--- Comparison with $SCHEMA_FILE ---"
+          cat compare.txt
+          echo "--- diff -u $SCHEMA_FILE production export ---"
+          if [ -s raw.diff ]; then cat raw.diff; else echo "(no differences)"; fi
+          {
+            if [ "$compare_status" -eq 0 ]; then
+              echo "### Production matches $SCHEMA_FILE"
+            else
+              echo "### Production doesn't match $SCHEMA_FILE"
+            fi
+            echo '```'
+            cat compare.txt
+            echo '```'
+            if [ -s raw.diff ]; then
+              echo "<details><summary>diff -u $SCHEMA_FILE production export</summary>"
+              echo
+              echo '```diff'
+              cat raw.diff
+              echo '```'
+              echo "</details>"
+            fi
+            echo "<details><summary>Production export</summary>"
+            echo
+            echo '```'
+            cat production.ckdb
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$compare_status" -ne 0 ]; then
+            echo "::error::The production schema doesn't match $SCHEMA_FILE (see the log or the run summary)."
+          fi
+          exit "$compare_status"
 
       - name: Remove token
         if: always()
