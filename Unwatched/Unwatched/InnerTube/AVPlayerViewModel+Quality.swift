@@ -59,15 +59,24 @@ extension AVPlayerViewModel {
     #if !os(visionOS)
     /// An AirPlay receiver can't load a rewritten master, so starting AirPlay swaps in the plain one.
     @MainActor
-    func handleExternalPlaybackChange() {
-        updateVideoHidden()
-        guard avPlayer.isExternalPlaybackActive,
-              HLSMasterLoader.isRewritten(avPlayer.currentItem?.asset),
-              !isUsingComposition else { return }
+    func reloadForAirPlay() {
+        guard isAirPlaying, HLSMasterLoader.isRewritten(avPlayer.currentItem?.asset), !isUsingComposition else { return }
         Log.player.info("[AVPlayerView] AirPlay started — reloading without the rewritten master")
         reloadHLSItem(height: targetQualityHeight)
     }
     #endif
+
+    /// False over a cable, where this device still loads and plays the stream.
+    @MainActor
+    var isAirPlaying: Bool {
+        #if os(iOS)
+        avPlayer.isExternalPlaybackActive && AirPlayRoute.isActive
+        #elseif os(visionOS)
+        false
+        #else
+        avPlayer.isExternalPlaybackActive
+        #endif
+    }
 
     @MainActor
     func applyQuality(height: Int, to item: AVPlayerItem) {
