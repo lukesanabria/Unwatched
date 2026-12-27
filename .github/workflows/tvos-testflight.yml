@@ -40,9 +40,12 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
-    # About 15 minutes to build and upload, then up to 75 minutes waiting for Apple's processing
-    timeout-minutes: 120
+    # Intel image: the arm64 macos-26 pool has had no capacity since 2026-12-21. It has the same
+    # Xcode 26.6, and the archive is still an arm64 tvOS device build (checked below).
+    runs-on: macos-26-intel
+    # About 25 minutes on Intel to build and upload (about 6 on arm64), then up to 75 minutes
+    # waiting for Apple's processing
+    timeout-minutes: 150
     permissions:
       contents: write # publishes version.json on the app-version branch
     env:
@@ -128,6 +131,10 @@ jobs:
           grep -q "com.apple.developer.icloud-container-identifiers" entitlements.plist \
             || { echo "::error::The archived app has no iCloud entitlements"; exit 1; }
           codesign --verify --deep --strict "$app"
+          executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")
+          archs=$(lipo -archs "$app/$executable")
+          echo "$executable architectures: $archs"
+          [ "$archs" = "arm64" ] || { echo "::error::Expected an arm64 tvOS device binary, got: $archs"; exit 1; }
 
       - name: Upload to TestFlight
         run: |
