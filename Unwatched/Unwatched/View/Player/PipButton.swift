@@ -10,6 +10,9 @@ import UnwatchedShared
 struct PipButton: View {
     @AppStorage(Const.playerType) var playerType: PlayerTypeSetting = .youtubeEmbedded
     @AppStorage(Const.pipAutoEnable) var pipAutoEnable: Bool = true
+    #if os(iOS)
+    @AppStorage(Const.backgroundPlayback) var backgroundPlayback: Bool = true
+    #endif
     @Environment(PlayerManager.self) var player
     @State var hapticToggle = false
 
@@ -23,7 +26,7 @@ struct PipButton: View {
         label
             .buttonWithMenu(
                 accessibilityLabel: helper,
-                groups: showsAutoEnable ? menuGroups : [],
+                groups: menuGroups,
                 onTap: togglePip
             )
             .sensoryFeedback(Const.sensoryFeedback, trigger: hapticToggle)
@@ -31,16 +34,18 @@ struct PipButton: View {
     }
 
     var menuGroups: [MenuActionGroup] {
-        [
-            MenuActionGroup(title: String(localized: "pipAutoEnableExplanation"), [
-                MenuAction(
-                    String(localized: "pipAutoEnable"),
-                    isSelected: pipAutoEnable
-                ) {
-                    pipAutoEnable.toggle()
-                }
-            ])
-        ]
+        var actions: [MenuAction] = []
+        if showsAutoEnable {
+            actions.append(MenuAction(String(localized: "pipAutoEnable"), isSelected: pipAutoEnable) {
+                pipAutoEnable.toggle()
+            })
+        }
+        #if os(iOS)
+        actions.append(MenuAction(String(localized: "continueAudio"), isSelected: backgroundPlayback) {
+            backgroundPlayback.toggle()
+        })
+        #endif
+        return actions.isEmpty ? [] : [MenuActionGroup(title: String(localized: "backgroundPlaybackSettings"), actions)]
     }
 
     var label: some View {
@@ -62,7 +67,7 @@ struct PipButton: View {
         #endif
     }
 
-    /// Only the native player decides between PiP and audio-only when the app is left, and only
+    /// Only the native player can start PiP when the app is left, and only
     /// where auto-PiP exists — `canStartPictureInPictureAutomaticallyFromInline` is unavailable on macOS.
     var showsAutoEnable: Bool {
         #if os(macOS)
