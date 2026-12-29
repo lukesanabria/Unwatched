@@ -180,7 +180,6 @@ public final class VideoDownloadManager {
         async let segments = VideoDownloadSegments.fetch(for: youtubeId)
 
         if !muxedOnly, let master = await hlsMaster(for: youtubeId) {
-            guard !Task.isCancelled, var record = records[youtubeId] else { return }
             let asset = AVURLAsset(url: master, options: [
                 "AVURLAssetHTTPHeaderFieldsKey": [
                     "User-Agent": InnerTubeClients.VisionOS.userAgent,
@@ -188,7 +187,12 @@ public final class VideoDownloadManager {
                     "Referer": "https://www.youtube.com/"
                 ]
             ])
+            let mediaSelection = await OriginalAudio.mediaSelection(for: asset)
+            guard !Task.isCancelled, var record = records[youtubeId] else { return }
             let configuration = AVAssetDownloadConfiguration(asset: asset, title: record.title)
+            if let mediaSelection {
+                configuration.primaryContentConfiguration.mediaSelections = [mediaSelection]
+            }
             configuration.primaryContentConfiguration.variantQualifiers = [
                 AVAssetVariantQualifier(predicate: Self.variantPredicate)
             ]

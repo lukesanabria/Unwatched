@@ -187,7 +187,9 @@ public struct PlayerInfo: Sendable {
             $0.mimeType.hasPrefix("audio/mp4") &&
             $0.url != nil
         }
-        return audioOnly.sorted { ($0.bitrate ?? 0) > ($1.bitrate ?? 0) }.first?.url
+        // Unwatched: dubs share the original's bitrate, so without this whichever is listed first wins
+        let original = audioOnly.filter { $0.url?.absoluteString.contains("acont%3Doriginal") == true }
+        return (original.isEmpty ? audioOnly : original).sorted { ($0.bitrate ?? 0) > ($1.bitrate ?? 0) }.first?.url
     }
 
     /// Returns `true` when all adaptive video-only MP4 formats are SABR streams

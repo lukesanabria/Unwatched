@@ -1196,6 +1196,7 @@
 		7E57A0D1C4B24F11A0000031 /* StalledStartWatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57A0D1C4B24F11A0000030 /* StalledStartWatchTests.swift */; };
 		7E57A0D1C4B24F11A0000041 /* FeedRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57A0D1C4B24F11A0000040 /* FeedRefreshTests.swift */; };
 		7E57A0D1C4B24F11A0000051 /* AutoDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57A0D1C4B24F11A0000050 /* AutoDeleteTests.swift */; };
+		0A1D10D1C4B24F11A0000051 /* OriginalAudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1D10D1C4B24F11A0000050 /* OriginalAudioTests.swift */; };
 		7E57A0D1C4B24F11A0000061 /* PlaybackPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57A0D1C4B24F11A0000060 /* PlaybackPersistenceTests.swift */; };
 		F33DFA11BACC0000000000A1 /* FeedFallbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33DFA11BACC0000000000A2 /* FeedFallbackTests.swift */; };
 		F33DFA11BACC0000000000B1 /* VideoActor+FeedFallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33DFA11BACC0000000000B3 /* VideoActor+FeedFallback.swift */; };
@@ -2027,6 +2028,7 @@
 		7E57A0D1C4B24F11A0000030 /* StalledStartWatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StalledStartWatchTests.swift; sourceTree = "<group>"; };
 		7E57A0D1C4B24F11A0000040 /* FeedRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedRefreshTests.swift; sourceTree = "<group>"; };
 		7E57A0D1C4B24F11A0000050 /* AutoDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoDeleteTests.swift; sourceTree = "<group>"; };
+		0A1D10D1C4B24F11A0000050 /* OriginalAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginalAudioTests.swift; sourceTree = "<group>"; };
 		7E57A0D1C4B24F11A0000060 /* PlaybackPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackPersistenceTests.swift; sourceTree = "<group>"; };
 		F33DFA11BACC0000000000A2 /* FeedFallbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedFallbackTests.swift; sourceTree = "<group>"; };
 		F33DFA11BACC0000000000B3 /* VideoActor+FeedFallback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoActor+FeedFallback.swift"; sourceTree = "<group>"; };
@@ -2370,6 +2372,7 @@
 				F33DFA11BACC0000000000A2 /* FeedFallbackTests.swift */,
 				7E57A0D1C4B24F11A0000060 /* PlaybackPersistenceTests.swift */,
 				7E57A0D1C4B24F11A0000050 /* AutoDeleteTests.swift */,
+				0A1D10D1C4B24F11A0000050 /* OriginalAudioTests.swift */,
 				7E57A0D1C4B24F11A0000040 /* FeedRefreshTests.swift */,
 				7E57A0D1C4B24F11A0000030 /* StalledStartWatchTests.swift */,
 				7E57A0D1C4B24F11A0000020 /* TestStoreIsolation.swift */,
@@ -3763,6 +3766,7 @@
 				F33DFA11BACC0000000000A1 /* FeedFallbackTests.swift in Sources */,
 				7E57A0D1C4B24F11A0000061 /* PlaybackPersistenceTests.swift in Sources */,
 				7E57A0D1C4B24F11A0000051 /* AutoDeleteTests.swift in Sources */,
+				0A1D10D1C4B24F11A0000051 /* OriginalAudioTests.swift in Sources */,
 				7E57A0D1C4B24F11A0000041 /* FeedRefreshTests.swift in Sources */,
 				7E57A0D1C4B24F11A0000031 /* StalledStartWatchTests.swift in Sources */,
 				7E57A0D1C4B24F11A0000021 /* TestStoreIsolation.swift in Sources */,

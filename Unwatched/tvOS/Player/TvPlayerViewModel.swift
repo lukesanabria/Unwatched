@@ -72,8 +72,10 @@ final class TvPlayerViewModel {
         }
         do {
             let url = try await TvStreamResolver.streamURL(for: video.youtubeId)
+            let item = AVPlayerItem(url: url)
+            await OriginalAudio.select(for: item)
             guard !Task.isCancelled, !stopped else { return }
-            play(AVPlayerItem(url: url))
+            play(item)
         } catch {
             Log.player.error("Playback failed for \(video.youtubeId): \(error.localizedDescription)")
             state = .failed(error.localizedDescription)
