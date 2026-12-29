@@ -10,18 +10,27 @@ import UnwatchedShared
 @main
 struct UnwatchedTVApp: App {
     @State var syncer = SyncManager()
-    @State var sharedModelContainer: ModelContainer = DataProvider.shared.container
+    @State var library = TvLibraryOpener()
+
+    init() {
+        TvProcessLifetime.shared.start()
+    }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(syncer)
-                #if DEBUG
-                .task {
-                    DataProvider.seedIfRequested(sharedModelContainer.mainContext)
-                }
-            #endif
+            if let container = library.container {
+                ContentView()
+                    .environment(syncer)
+                    .environment(library)
+                    .modelContainer(container)
+                    #if DEBUG
+                    .task {
+                        DataProvider.seedIfRequested(container.mainContext)
+                    }
+                #endif
+            } else {
+                ProgressView()
+            }
         }
-        .modelContainer(sharedModelContainer)
     }
 }

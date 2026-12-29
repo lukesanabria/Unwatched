@@ -1849,6 +1849,142 @@
           }
         }
       }
+    },
+    "libraryNoticeOtherAccount" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die hier gespeicherte Bibliothek gehört zu einem anderen iCloud-Account, daher hat WuTube eine eigene für diesen Account geöffnet. Es wurde nichts gelöscht. Falls du das nicht erwartet hast, schließe WuTube, wechsle das Apple-TV-Profil und öffne die App erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library stored here belongs to a different iCloud account, so WuTube opened a separate one for this account. Nothing was deleted. If this isn't what you expected, close WuTube, switch the Apple TV profile and open it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La biblioteca guardada aquí pertenece a otra cuenta de iCloud, así que WuTube abrió una separada para esta cuenta. No se eliminó nada. Si no es lo que esperabas, cierra WuTube, cambia el perfil del Apple TV y vuelve a abrirla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bibliothèque enregistrée ici appartient à un autre compte iCloud : WuTube en a ouvert une distincte pour ce compte. Rien n'a été supprimé. Si ce n'est pas ce que vous attendiez, fermez WuTube, changez de profil Apple TV et rouvrez l'app."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapisana tu biblioteka należy do innego konta iCloud, więc WuTube otworzył osobną dla tego konta. Niczego nie usunięto. Jeśli to nieoczekiwane, zamknij WuTube, przełącz profil Apple TV i otwórz aplikację ponownie."
+          }
+        }
+      }
+    },
+    "libraryNoticeUnverified" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WuTube konnte nicht prüfen, welchen iCloud-Account dieses Profil verwendet. Die Synchronisierung ist daher vorerst aus. Schließe und öffne WuTube, um es erneut zu versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WuTube couldn't check which iCloud account this profile uses, so sync is off for now. Close and reopen WuTube to try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WuTube no pudo comprobar qué cuenta de iCloud usa este perfil, así que la sincronización está desactivada por ahora. Cierra y vuelve a abrir WuTube para reintentarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WuTube n'a pas pu vérifier quel compte iCloud ce profil utilise : la synchronisation est désactivée pour l'instant. Fermez puis rouvrez WuTube pour réessayer."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WuTube nie mógł sprawdzić, którego konta iCloud używa ten profil, więc synchronizacja jest na razie wyłączona. Zamknij i otwórz WuTube, aby spróbować ponownie."
+          }
+        }
+      }
+    },
+    "libraryNoticeNotLinked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Bibliothek wurde noch nie synchronisiert. WuTube weiß daher nicht, wem sie gehört, und behält sie nur auf diesem Apple TV. Wenn es deine ist, synchronisiere sie mit dem iCloud-Account dieses Profils."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This library has never synced, so WuTube can't tell whose it is and keeps it on this Apple TV. If it's yours, sync it with this profile's iCloud account."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta biblioteca nunca se ha sincronizado, así que WuTube no sabe de quién es y la mantiene solo en este Apple TV. Si es tuya, sincronízala con la cuenta de iCloud de este perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette bibliothèque n'a jamais été synchronisée : WuTube ne sait pas à qui elle appartient et la garde sur cet Apple TV. Si c'est la vôtre, synchronisez-la avec le compte iCloud de ce profil."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta biblioteka nigdy nie była synchronizowana, więc WuTube nie wie, czyja jest, i trzyma ją tylko na tym Apple TV. Jeśli jest Twoja, zsynchronizuj ją z kontem iCloud tego profilu."
+          }
+        }
+      }
+    },
+    "libraryNoticeLink" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehört mir: ab dem nächsten Start synchronisieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's Mine: Sync from Next Launch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es mía: sincronizar desde el próximo inicio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C'est la mienne : synchroniser au prochain lancement"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jest moja: synchronizuj od następnego uruchomienia"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
