@@ -86,7 +86,7 @@ When a newer TestFlight build is out, WuTube covers the whole screen with "A new
 
 - **iPhone, iPad, Mac:** an **Open TestFlight** button opens WuTube's page in TestFlight; tap or click Update there.
 - **Apple TV:** the screen says to press the TV button, open the TestFlight app, select WuTube and choose Update.
-- **Later** hides it until the next day (or until an even newer build). A required update has no Later button.
+- Every new build is a **required** update by default: the screen has no Later button, so older builds can't be used until they update. A build started with **update_required** unticked is optional: **Later** hides the screen until the next day (or until an even newer build).
 - The app checks on launch and when it comes back to the foreground (at most every 3 hours). Offline or when GitHub can't be reached, it shows nothing (or what it learned last time).
 - **Settings > Check for WuTube Update** checks right away and shows the installed build. **Preview Update Screen** shows the screen with sample data (on Apple TV it's a button under the check; on iPhone/iPad/Mac long-press or right-click the row).
 
@@ -94,11 +94,11 @@ When a newer TestFlight build is out, WuTube covers the whole screen with "A new
 
 The TestFlight workflows do it after a successful upload:
 1. **Wait for TestFlight processing** polls the App Store Connect API (same API key) until Apple has processed the build (`VALID`) and it's in the internal TestFlight group (up to 75 minutes). Failed uploads never get here. Schema bootstrap builds are never announced.
-2. **Announce update to installed apps** writes the build to [`version.json`](https://github.com/lukesanabria/Unwatched/blob/app-version/version.json) on the `app-version` branch (created on first use; it holds only that file). The apps read it from `raw.githubusercontent.com`, which can lag up to 5 minutes. Commits made by the workflow's token don't start any workflow, and nothing on that branch is built.
+2. **Announce update to installed apps** runs only after step 1 succeeded, so `build` and `minimumBuild` never name a build that can't be installed from TestFlight yet. It writes the build to [`version.json`](https://github.com/lukesanabria/Unwatched/blob/app-version/version.json) on the `app-version` branch (created on first use; it holds only that file). The apps read it from `raw.githubusercontent.com`, which can lag up to 5 minutes. Commits made by the workflow's token don't start any workflow, and nothing on that branch is built.
 
 When starting **tvOS TestFlight** or **iOS and macOS TestFlight**, three options control it:
 - **announce_update** (on by default): untick for a build nobody should be told about.
-- **update_required**: builds older than this one must update (no Later button). It stays in force for later builds until a newer required one.
+- **update_required** (on by default): builds older than this one must update (no Later button); `minimumBuild` becomes this build. Untick it to make the update optional; then `minimumBuild` stays at the last required build.
 - **update_message**: a short note shown on the screen, e.g. "Fixes playback on Apple TV".
 
 If the wait step times out (Apple was slow, or the build wasn't added to a group), open the run and click **Re-run failed jobs** once the build shows in TestFlight. To announce or change something by hand, edit `version.json` on the `app-version` branch in GitHub's web editor: each platform (`tvos`, `ios`, `macos`) has `build` (CFBundleVersion), `version`, `message`, `minimumBuild` and `appStoreId`.

@@ -22,8 +22,9 @@ on:
         type: boolean
         default: true
       update_required:
+        description: Older builds must update (no Later button). apple-testflight.yml always passes it
         type: boolean
-        default: false
+        default: true
       update_message:
         type: string
         default: ''
