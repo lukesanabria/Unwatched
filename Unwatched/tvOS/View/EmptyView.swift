@@ -8,7 +8,46 @@ import UnwatchedShared
 import SwiftData
 
 struct EmptyQueueView: View {
+    @Environment(SyncManager.self) private var syncer
+    @Environment(SyncProgress.self) private var progress
+    @Environment(\.modelContext) private var modelContext
+
     var body: some View {
+        let totals = SyncTotals.published
+        let isImporting = librarySyncs && !SyncTotals.installHasCaughtUp
+            && progress.isImporting(isSyncing: syncer.isSyncing)
+        Group {
+            if isImporting {
+                importingContent(share: progress.pendingShare(of: totals))
+            } else {
+                emptyContent
+            }
+        }
+        .frame(maxWidth: 600)
+        .animation(.default, value: isImporting)
+    }
+
+    /// A library that stays on this Apple TV also changes, when something is added to it here
+    private var librarySyncs: Bool {
+        modelContext.container.configurations.contains { $0.cloudKitContainerIdentifier != nil }
+    }
+
+    private func importingContent(share: Double?) -> some View {
+        VStack(spacing: 20) {
+            SyncImportRing(share: share, color: ThemeColor.defaultTheme.color, size: 110)
+                .padding(.bottom, 10)
+
+            Text("syncImportTitle")
+                .font(.title3)
+
+            Text("syncImportDescription")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var emptyContent: some View {
         VStack(spacing: 20) {
             Image(systemName: "rectangle.stack")
                 .font(.title)
@@ -30,7 +69,6 @@ struct EmptyQueueView: View {
             AddTestDataButton()
             #endif
         }
-        .frame(maxWidth: 600)
     }
 }
 
