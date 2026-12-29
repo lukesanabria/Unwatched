@@ -14,7 +14,6 @@ struct AppearanceSettingsView: View {
 
     @AppStorage(Const.lightModeTheme) var lightModeTheme = AppAppearance.unwatched
     @AppStorage(Const.darkModeTheme) var darkModeTheme = AppAppearance.dark
-    @AppStorage(Const.lightAppIcon) var lightAppIcon = false
 
     @Environment(\.originalColorScheme) var originalColorScheme
 
@@ -58,7 +57,6 @@ struct AppearanceSettingsView: View {
                     ForEach(ThemeColor.allCases, id: \.self) { theme in
                         Button {
                             themeColor = theme
-                            theme.setAppIcon()
                             #if os(iOS)
                             // The watch draws itself in this colour and hears about it through
                             // the player's state, which may not change for a long while.
@@ -86,24 +84,8 @@ struct AppearanceSettingsView: View {
                     }
                 }
                 .requiresPremium(themeColor == .defaultTheme, feature: "themeColor")
-
-                #if os(iOS)
-                lightAppIconToggle
-                #endif
             }
             .myNavigationTitle("appearance")
-        }
-    }
-
-    @ViewBuilder
-    var lightAppIconToggle: some View {
-        MySection {
-            Toggle(isOn: $lightAppIcon) {
-                Text("lightAppIcon")
-            }
-            .onChange(of: lightAppIcon) {
-                themeColor.setAppIcon()
-            }
         }
     }
 

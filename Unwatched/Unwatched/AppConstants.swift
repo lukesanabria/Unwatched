@@ -100,7 +100,6 @@ extension Const {
         Const.lightModeTheme: AppAppearance.unwatched.rawValue,
         Const.darkModeTheme: AppAppearance.dark.rawValue,
         Const.themeColor: ThemeColor().rawValue,
-        Const.lightAppIcon: false,
 
         // User Data
         Const.enableIcloudSync: false,

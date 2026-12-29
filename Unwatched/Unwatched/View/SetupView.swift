@@ -66,6 +66,7 @@ struct SetupView: View {
                     Log.info("scenePhase: active")
                     #if os(iOS)
                     BackgroundMonitor.handleActive()
+                    UserDataService.resetAppIconIfNeeded()
                     #endif
                     NotificationManager.handleNotifications(checkDeferred: true)
 
