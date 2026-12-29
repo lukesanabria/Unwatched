@@ -80,7 +80,8 @@ params from `PlaybackTrackingURLs` plus `lengthSeconds` since upstream PR #152).
   (transient, not in `CodingKeys`), all `CodingKeys`, the thumbnail URL helpers, and the inlined
   `formattedDuration`.
 - **`InnerTubeModels.swift`:** `PlayerInfo.originalAudioLanguage` (also in `applyingPoToken(_:)`);
-  `APIError` cases `ageRestricted`, `botCheck(String)` and `removed`, with their `errorDescription`.
+  `APIError` cases `ageRestricted`, `botCheck(String)` and `removed`, with their `errorDescription`;
+  `bestAdaptiveAudioURL` prefers the URL tagged `acont=original` over dubs.
 - **`InnerTubeAPI.swift`:** `handlePathUpdate` clears `visitorData` only when
   `availableInterfaces` or `gateways` changed; `NWPathMonitor` fires no-change updates every few
   seconds on some networks.
