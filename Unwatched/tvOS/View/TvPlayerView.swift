@@ -58,6 +58,9 @@ struct TvPlayerView: View {
                 viewModel?.markWatched()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            viewModel?.saveBeforeBackground()
+        }
         .onDisappear {
             viewModel?.stop()
         }

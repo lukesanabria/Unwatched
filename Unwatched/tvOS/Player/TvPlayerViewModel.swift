@@ -95,6 +95,13 @@ final class TvPlayerViewModel {
         removeObservers()
     }
 
+    /// The app may quit once it's off screen, see `TvProcessLifetime`.
+    func saveBeforeBackground() {
+        if state == .playing {
+            saveProgress()
+        }
+    }
+
     private func removeObservers() {
         if let timeObserver {
             player.removeTimeObserver(timeObserver)

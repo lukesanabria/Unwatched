@@ -142,7 +142,7 @@ If the wrong library shows up, don't change anything in it. Then:
 3. Update tvOS to 26.6 or later.
 
 What WuTube does about it:
-- On an Apple TV with several profiles it quits whenever it leaves the screen, so an old process can't be reused for the next person. Every open is a fresh start.
+- On an Apple TV with several profiles it quits whenever it leaves the screen, so an old process can't be reused for the next person. Every open is a fresh start on the queue; a video resumes where it was. It can't tell a profile switch from opening Control Center unless tvOS sends the app to the background, so switch profiles from the Home Screen.
 - Before opening a library it checks which iCloud account the library last synced with. If that's a different account, or the profile has no iCloud account, it leaves that library untouched and opens a separate one. Settings says so.
 - A library that has never synced isn't uploaded until someone confirms in Settings that it's theirs.
 - If the iCloud account can't be checked (offline), it opens the library without syncing until the next launch.
