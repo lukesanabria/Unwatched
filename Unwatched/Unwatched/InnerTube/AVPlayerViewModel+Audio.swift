@@ -14,7 +14,9 @@ extension AVPlayerViewModel {
         guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
         guard group.options.count > 1 else { return }
 
-        let languages = group.options.compactMap { opt -> (code: String, name: String)? in
+        // a download only has the track it was saved with
+        let saved = (item.asset as? AVURLAsset)?.assetCache?.mediaSelectionOptions(in: group) ?? []
+        let languages = (saved.isEmpty ? group.options : saved).compactMap { opt -> (code: String, name: String)? in
             guard let code = opt.locale?.language.languageCode?.identifier else { return nil }
             return (code: code, name: opt.displayName)
         }
@@ -28,7 +30,17 @@ extension AVPlayerViewModel {
             return
         }
 
-        // Initial load: prefer the video's detected original language.
+        // Initial load: YouTube's own label, then the language the title is in.
+        let labelled = OriginalAudio.option(in: group)
+        if let option = saved.isEmpty ? labelled : saved.first(where: { $0 == labelled }) ?? saved.first {
+            Log.player.info("[AVPlayerView] selecting original audio: \(option.displayName)")
+            await MainActor.run {
+                item.select(option, in: group)
+                player.reportAudioLanguage(option.locale?.language.languageCode?.identifier ?? "")
+            }
+            return
+        }
+
         if let lang = detectedLang,
            let byLang = group.options.first(where: { $0.locale?.language.languageCode?.identifier == lang || $0.locale?.identifier == lang }) {
             Log.player.info("[AVPlayerView] selecting audio by lang '\(lang)': \(byLang.displayName)")

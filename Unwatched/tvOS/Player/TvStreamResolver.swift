@@ -39,7 +39,9 @@ enum TvStreamResolver {
                     requiredVideoCodec: "avc1"
                 )
             }
-            return AVPlayerItem(asset: asset)
+            let item = AVPlayerItem(asset: asset)
+            await OriginalAudio.select(for: item)
+            return item
         } catch {
             Log.player.info("VisionOS client failed for \(youtubeId): \(error.localizedDescription)")
             return nil
