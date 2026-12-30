@@ -34,9 +34,9 @@ on:
         type: boolean
         default: true
       update_required:
-        description: Required update (the update screen has no Later button)
+        description: Required update, on by default (older builds get the update screen with no Later button). Untick to make this update optional
         type: boolean
-        default: false
+        default: true
       update_message:
         description: Optional note on the update screen
         type: string
