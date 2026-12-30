@@ -50,12 +50,6 @@ extension UserDataService {
         #if os(iOS) || os(visionOS)
         NotificationManager.ensurePermissionsAreGivenForSettings()
         #endif
-        setAppIcon()
-    }
-
-    static private func setAppIcon() {
-        let rawValue = UserDefaults.standard.object(forKey: Const.themeColor) as? Int
-        (rawValue.flatMap(ThemeColor.init) ?? ThemeColor()).setAppIcon()
     }
 
     /// Removing rather than writing defaults: some settings behave differently while unset

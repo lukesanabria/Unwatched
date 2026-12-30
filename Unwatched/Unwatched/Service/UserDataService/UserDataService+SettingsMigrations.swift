@@ -4,6 +4,10 @@
 //
 
 import UnwatchedShared
+import OSLog
+#if os(iOS)
+import UIKit
+#endif
 
 extension UserDataService {
     /// Folds the legacy exclude-toggle keys into their inverted `include...InBackup`
@@ -59,23 +63,29 @@ extension UserDataService {
         }
     }
 
-    /// The primary icon was teal until blue became the default theme. Users who picked teal
-    /// themselves keep it, which now needs the teal alternate icon.
-    static func migrateTealAppIconIfNeeded(defaults: UserDefaults = .standard) {
-        guard !defaults.bool(forKey: Const.tealAppIconMigrated) else {
+    #if os(iOS)
+    @MainActor private static var isResettingAppIcon = false
+
+    /// The app colour used to pick an alternate icon. The WuTube icon is the primary one, so anyone
+    /// still on an alternate goes back to it. iOS shows an alert on every change, hence the guards;
+    /// a failed reset is tried again the next time the app becomes active.
+    @MainActor
+    static func resetAppIconIfNeeded() {
+        let app = UIApplication.shared
+        guard app.alternateIconName != nil, !isResettingAppIcon else {
             return
         }
-        #if os(iOS)
-        if defaults.object(forKey: Const.themeColor) as? Int == ThemeColor.teal.rawValue,
-           !defaults.bool(forKey: Const.lightAppIcon) {
-            ThemeColor.teal.setAppIcon {
-                defaults.set(true, forKey: Const.tealAppIconMigrated)
+        isResettingAppIcon = true
+        Task { @MainActor in
+            do {
+                try await app.setAlternateIconName(nil)
+            } catch {
+                Log.error("Error resetting app icon: \(error)")
             }
-            return
+            isResettingAppIcon = false
         }
-        #endif
-        defaults.set(true, forKey: Const.tealAppIconMigrated)
     }
+    #endif
 
     static func enableRecommendationsForBrowserTabUsersIfNeeded(defaults: UserDefaults = .standard) -> Bool {
         guard defaults.object(forKey: Const.showSearchRecommendations) == nil else {

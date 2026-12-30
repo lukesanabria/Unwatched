@@ -13135,40 +13135,6 @@
         }
       }
     },
-    "lightAppIcon" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Helle Icon Alternative"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Light App Icon Alternative"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alternativa de icono de aplicación claro"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icône Alternative Claire"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jasna wersja ikony aplikacji"
-          }
-        }
-      }
-    },
     "lightMode" : {
       "localizations" : {
         "de" : {
