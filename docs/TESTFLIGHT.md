@@ -105,7 +105,7 @@ If the wait step times out (Apple was slow, or the build wasn't added to a group
 
 ## iCloud sync
 
-Each person's subscriptions and queue sync through **their own** iCloud account: on the Apple TV the app follows the current Apple TV user (see [One Apple TV, two people](#one-apple-tv-two-people)), and on iPhone, iPad and Mac it uses the Apple Account signed in to that device. Luke and MJ never see each other's data, and they don't need to share an Apple Family.
+Each person's subscriptions and queue sync through **their own** iCloud account: on the Apple TV the app follows the current Apple TV user (see [One Apple TV, two people](#one-apple-tv-two-people)), and on iPhone, iPad and Mac it uses the Apple Account signed in to that device. Luke and MJ each have their own data, and they don't need to share an Apple Family. A tvOS bug can still show one person's library in the other's Apple TV profile; see the same section.
 
 Sync is on by default on Apple TV (Settings > iCloud Sync turns it off). On iPhone, iPad and Mac the app offers to turn it on (Settings > iCloud Sync).
 
@@ -132,10 +132,26 @@ The workflow also uses `APPLE_TEAM_ID`, which already exists.
 
 ## One Apple TV, two people
 
-The Apple TV app has the User Management capability with **Run as Current User** (`com.apple.developer.user-management` = `runs-as-current-user`). Apple's docs say this gives the app "access to data for the current user in keychain, preferences, iCloud, and Game Center", so when the Apple TV switches user, WuTube relaunches as that user, with that user's local library and that user's iCloud account for sync. (The "one iCloud account per Apple TV" limit people mention applies to system features such as iCloud Photos, which only the default user gets.)
+The Apple TV app has the User Management capability with **Run as Current User** (`com.apple.developer.user-management` = `runs-as-current-user`). With it, tvOS gives each Apple TV profile its own files, settings, keychain and iCloud account for WuTube, and is supposed to quit and reopen the app when the profile changes ([Apple's documentation](https://developer.apple.com/documentation/tvservices/personalizing-your-app-for-each-user-on-apple-tv)).
+
+**tvOS doesn't always do that.** From tvOS 26.4, switching profiles can leave an app running as the previous or default person, so MJ's profile shows Luke's library. Other apps have the same problem ([Infuse's report to Apple, FB22490168](https://community.firecore.com/t/user-switching-broken-tvos-26-4-update-fix-available-in-tvos-26-6/59339)). tvOS 26.6 is said to fix it, but some people still saw it afterwards. While it happens the app **is** the other person as far as iCloud is concerned: deleting or watching something changes that person's library on all their devices.
+
+If the wrong library shows up, don't change anything in it. Then:
+1. Close WuTube: press the TV button twice, swipe up on WuTube.
+2. Switch to the other profile and back, then open WuTube. If it's still wrong, restart the Apple TV (Settings > System > Restart).
+3. Update tvOS to 26.6 or later.
+
+What WuTube does about it:
+- On an Apple TV with several profiles it quits whenever it leaves the screen, so an old process can't be reused for the next person. Every open is a fresh start on the queue; a video resumes where it was. It can't tell a profile switch from opening Control Center unless tvOS sends the app to the background, so switch profiles from the Home Screen.
+- Before opening a library it checks which iCloud account the library last synced with. If that's a different account, or the profile has no iCloud account, it leaves that library untouched and opens a separate one. Settings says so.
+- A library that has never synced isn't uploaded until someone confirms in Settings that it's theirs.
+- If the iCloud account can't be checked (offline), it opens the library without syncing until the next launch.
+- It **can't** notice when tvOS starts it completely as the other person, files and iCloud account included. Apple removed the way for apps to ask which profile is active.
+
+(The "one iCloud account per Apple TV" limit people mention applies to system features such as iCloud Photos, which only the default user gets.)
 
 What each person needs on the Apple TV:
-1. Settings > Profiles and Accounts (older tvOS: Users and Accounts): each person has their **own profile with their own Apple Account** (not a managed profile without an Apple Account), signed in to iCloud.
+1. Settings > Profiles and Accounts (older tvOS: Users and Accounts): each person has their **own profile with their own Apple Account**, signed in to iCloud. A profile without an Apple Account works, but its library stays on that Apple TV.
 2. Switch user from Control Center (hold the TV button) before opening WuTube.
 3. Each person installs WuTube from TestFlight with their own invited Apple Account.
 

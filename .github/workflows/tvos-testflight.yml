@@ -130,6 +130,8 @@ jobs:
           plutil -p entitlements.plist
           grep -q "com.apple.developer.icloud-container-identifiers" entitlements.plist \
             || { echo "::error::The archived app has no iCloud entitlements"; exit 1; }
+          grep -q "<string>runs-as-current-user" entitlements.plist \
+            || { echo "::error::The archived app doesn't run as the current Apple TV user"; exit 1; }
           codesign --verify --deep --strict "$app"
           executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")
           archs=$(lipo -archs "$app/$executable")

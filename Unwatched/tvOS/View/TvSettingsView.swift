@@ -10,6 +10,7 @@ struct TvSettingsView: View {
     @AppStorage(Const.markAsWatched) var markAsWatched: Bool = false
     @AppStorage(Const.tvSkipSponsorSegments) var skipSponsorSegments: Bool = true
     @AppStorage(Const.enableIcloudSync) var enableIcloudSync: Bool = true
+    @Environment(TvLibraryOpener.self) private var library: TvLibraryOpener?
     @State var playbackSpeed = CloudKeyValueStore.defaultPlaybackSpeed
 
     private let speeds = SpeedHelper.selectable
@@ -17,6 +18,7 @@ struct TvSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 40) {
+                libraryNotice
                 Section(footer: Text("playbackSpeedSettingHelper")) {
                     speedSetting
                 }
@@ -57,6 +59,32 @@ struct TvSettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .onReceive(CloudKeyValueStore.defaultPlaybackSpeedChanges) { playbackSpeed = $0 }
+    }
+
+    @ViewBuilder
+    private var libraryNotice: some View {
+        switch library?.notice {
+        case .otherAccountsLibrary:
+            noticeLabel("libraryNoticeOtherAccount").focusable()
+        case .accountUnverified:
+            noticeLabel("libraryNoticeUnverified").focusable()
+        case .notLinked:
+            VStack(spacing: 20) {
+                noticeLabel("libraryNoticeNotLinked")
+                Button("libraryNoticeLink") { library?.linkLibrary() }
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func noticeLabel(_ text: LocalizedStringKey) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+        }
+        .font(.callout)
     }
 
     /// A stepper rather than a picker: 15 speeds don't fit a segmented control, and stepping is

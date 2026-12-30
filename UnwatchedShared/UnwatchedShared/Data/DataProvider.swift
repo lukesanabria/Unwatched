@@ -4,6 +4,7 @@
 //
 
 import SwiftData
+import os
 import OSLog
 
 public extension ProcessInfo {
@@ -18,6 +19,8 @@ public final class DataProvider: Sendable {
     /// Shared between the main app and `UnwatchedShareExtension` so the extension can read/write
     /// the same SwiftData store without launching the app.
     static let appGroupIdentifier = "group.com.lukesanabria.Unwatched"
+
+    public static let cloudKitContainerIdentifier = "iCloud.com.lukesanabria.Unwatched"
 
     #if os(macOS)
     private static let groupContainer: ModelConfiguration.GroupContainer =
@@ -96,11 +99,8 @@ public final class DataProvider: Sendable {
         // sync doesn't run while the bootstrap writes and deletes its sample records.
         false
         #elseif os(tvOS)
-        // On unless turned off in the TV's settings. Registered here, before the store opens, so
-        // the settings toggle reads the same default. With the User Management entitlement
-        // (runs-as-current-user) this is the current Apple TV profile's iCloud account.
-        UserDefaults.standard.register(defaults: [Const.enableIcloudSync: true])
-        return UserDefaults.standard.bool(forKey: Const.enableIcloudSync)
+        // Off until `prepareTvLibrary` has checked whose library this is
+        tvLibrary.withLock { $0?.syncs } ?? false
         #elseif os(watchOS)
         // Mirroring the phone's whole store takes hours, so it is opt-in: until it is on, the
         // watch runs off the queue snapshot in `quickContainer` instead.
@@ -110,15 +110,67 @@ public final class DataProvider: Sendable {
         #endif
     }
 
+    #if os(tvOS)
+    public static let tvLinkedAccountKey = "tvLinkedAccount"
+
+    private static let tvLibrary = OSAllocatedUnfairLock<LibraryOwnership.Plan?>(initialState: nil)
+
+    public static var isTvLibraryPrepared: Bool {
+        tvLibrary.withLock { $0 != nil }
+    }
+
+    /// Has to run before anything touches `shared`, which opens the library this picks.
+    @discardableResult
+    public static func prepareTvLibrary(account: LibraryOwnership.Account) -> LibraryOwnership.Plan {
+        let defaults = UserDefaults.standard
+        // On unless turned off in the TV's settings
+        defaults.register(defaults: [Const.enableIcloudSync: true])
+        let plan = LibraryOwnership.plan(
+            store: LibraryOwnership.inspect(standardStoreURL),
+            account: account,
+            syncWanted: defaults.bool(forKey: Const.enableIcloudSync),
+            linkedAccount: defaults.string(forKey: tvLinkedAccountKey)
+        )
+        if let notice = plan.notice {
+            Log.data.warning("prepareTvLibrary: \(String(describing: notice)), syncs: \(plan.syncs)")
+        }
+        tvLibrary.withLock { $0 = plan }
+        return plan
+    }
+
+    private static var standardStoreURL: URL {
+        ModelConfiguration(groupContainer: groupContainer, cloudKitDatabase: .none).url
+    }
+
+    /// Nil for the standard store
+    private static var separateStoreURL: URL? {
+        guard let location = tvLibrary.withLock({ $0?.location }), location != .standard else { return nil }
+        let url = LibraryOwnership.storeURL(for: location, standard: standardStoreURL)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        return url
+    }
+    #endif
+
     private static var storeURL: URL {
         storeConfiguration(enableIcloudSync: false).url
     }
 
     private static func storeConfiguration(enableIcloudSync: Bool) -> ModelConfiguration {
-        ModelConfiguration(
+        let database: ModelConfiguration.CloudKitDatabase = enableIcloudSync
+            ? .private(cloudKitContainerIdentifier)
+            : .none
+        #if os(tvOS)
+        if let url = separateStoreURL {
+            return ModelConfiguration(schema: DataProvider.schema, url: url, cloudKitDatabase: database)
+        }
+        #endif
+        return ModelConfiguration(
             schema: DataProvider.schema,
             groupContainer: DataProvider.groupContainer,
-            cloudKitDatabase: enableIcloudSync ? .private("iCloud.com.lukesanabria.Unwatched") : .none
+            cloudKitDatabase: database
         )
     }
 
@@ -183,11 +235,13 @@ public final class DataProvider: Sendable {
         let store = storeURL
         let folder = StoreRecovery.asideFolder(for: store)
         try? FileManager.default.removeItem(at: folder)
+        #if !os(tvOS) // no app group there, and the standard store may be another person's
         // SwiftData would copy the pre-app-group store into the freed spot
         let appContainerStore = ModelConfiguration(groupContainer: .none, cloudKitDatabase: .none).url
         if appContainerStore != store, FileManager.default.fileExists(atPath: appContainerStore.path) {
             try StoreRecovery.moveAside(appContainerStore, into: folder.appending(path: "App Container"))
         }
+        #endif
         try StoreRecovery.moveAside(store, into: folder)
         #if !os(tvOS) && !os(watchOS)
         StoreRecovery.record(syncWasOn: syncWasOn ?? isIcloudSyncEnabled)
