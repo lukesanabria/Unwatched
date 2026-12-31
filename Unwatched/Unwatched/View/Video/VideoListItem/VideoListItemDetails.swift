@@ -74,7 +74,7 @@ struct VideoListItemDetails: View {
         if let published = video.publishedDate {
             parts.append(
                 Text(published.formattedRelative)
-                    .accessibilityLabel(published.formatted(.relative(presentation: .numeric, unitsStyle: .spellOut)))
+                    .accessibilityLabel(published.formattedRelativeSpelledOut)
             )
         }
         if let viewCount = video.viewCount, viewCount > 0 {
