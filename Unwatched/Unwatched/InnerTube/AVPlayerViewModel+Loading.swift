@@ -101,7 +101,7 @@ extension AVPlayerViewModel {
         enum FetchOutcome: @unchecked Sendable {
             case result(FetchResult)
             case ipBlocked(Error)
-            case botCheck(Error)
+            case botCheck(priority: Int, error: Error)
             case scheduled(Error)
             case ageRestricted(Error)
             case unavailable(priority: Int, error: Error)
@@ -111,7 +111,7 @@ extension AVPlayerViewModel {
         @Sendable func verdict(_ error: Error, priority: Int) -> FetchOutcome? {
             if case APIError.ageRestricted = error { return .ageRestricted(error) }
             if case APIError.ipBlocked = error { return .ipBlocked(error) }
-            if case APIError.botCheck = error { return .botCheck(error) }
+            if case APIError.botCheck = error { return .botCheck(priority: priority, error: error) }
             if case APIError.scheduled = error { return .scheduled(error) }
             if case APIError.unavailable = error { return .unavailable(priority: priority, error: error) }
             if case APIError.removed = error { return .removed(error) }
@@ -122,6 +122,7 @@ extension AVPlayerViewModel {
         var unavailable: (priority: Int, error: Error)?
         var removed: Error?
         var botCheck: Error?
+        var mainClientBlock: Error?
 
         for attempt in 1...3 {
             guard !Task.isCancelled, player.video?.youtubeId == videoId else { return }
@@ -172,8 +173,9 @@ extension AVPlayerViewModel {
                     case .removed(let err):
                         removed = err
                         removedCount += 1
-                    case .botCheck(let err):
+                    case .botCheck(let priority, let err):
                         botCheck = err
+                        if priority == Self.retryClients.first?.priority { mainClientBlock = err }
                         botCheckCount += 1
                     case .result(let r):
                         if r.client == "Android" { androidInfoForMuxed = r.info }
@@ -223,7 +225,6 @@ extension AVPlayerViewModel {
                 }
                 Log.player.error("[AVPlayerView] every client got the bot check: \(videoId)")
                 Signal.error("youtubeBotCheck")
-                AVPlayerPrefetchManager.shared.pauseForBotCheck()
                 failPlayback(botCheck)
                 return
             }
@@ -258,12 +259,19 @@ extension AVPlayerViewModel {
                 }
             }
             if cutShortFallback?.videoId == videoId { break }
+            // asking again prolongs the block
+            if mainClientBlock != nil { break }
         }
 
         guard !Task.isCancelled, player.video?.youtubeId == videoId else { return }
         if await playCutShortFallback(videoId: videoId) { return }
         guard !Task.isCancelled, player.video?.youtubeId == videoId else { return }
         Log.player.error("[AVPlayerView] all retry attempts exhausted: \(videoId)")
+        if let mainClientBlock {
+            Signal.error("youtubeBotCheck")
+            failPlayback(mainClientBlock)
+            return
+        }
         Signal.error("nativeStreamUnavailable")
         failPlayback(unavailable?.error ?? botCheck ?? APIError.unavailable("Unable to play this video"))
     }
@@ -613,6 +621,8 @@ extension AVPlayerViewModel {
             avPlayer.pause()
             return false
         }
+        // WuTube: a downloaded copy says nothing about YouTube
+        if isStream, (item.asset as? AVURLAsset)?.url.isFileURL != true { YoutubeBlockStore.shared.clear() }
         await handleReadyToPlay(item: item, videoId: videoId)
         startFailureObserver(item: item, videoId: videoId)
         return true
@@ -824,7 +834,6 @@ extension AVPlayerViewModel {
     @MainActor
     func handOverToPlayback(elapsed: Double? = nil, duration: Double?) {
         defer { handleNetworkCostChange() }
-        AVPlayerPrefetchManager.shared.resumeAfterBotCheck()
         updateSpeedCap()
         player.isLoading = nil
         loadError = nil

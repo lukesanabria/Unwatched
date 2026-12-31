@@ -46,6 +46,10 @@ struct DebugView: View {
                     }
                 }
 
+                MySection(footer: "youtubeBlockHelper") {
+                    YoutubeBlockView()
+                }
+
                 YoutubeApiKeyView()
 
                 DebugLoggerView()

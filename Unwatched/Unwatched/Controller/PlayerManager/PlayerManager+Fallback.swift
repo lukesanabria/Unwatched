@@ -78,6 +78,22 @@ extension PlayerManager {
         defaults.set(PlayerTypeSetting.storedPrevious.rawValue, forKey: Const.playerType)
     }
 
+    /// Returns whether the native player took over, or already had.
+    @MainActor
+    func standInWithNativePlayer() -> Bool {
+        guard !PlayerTypeSetting.stored.playsNatively else { return true }
+        guard Self.nativeFallbackEnabled else { return false }
+        if !BackgroundMonitor.inBackground, YoutubeBlockStore.shared.isActive {
+            Log.player.info("nativeFallback: YouTube is blocking the native player, not switching to it")
+            return false
+        }
+        Log.player.info("nativeFallback: the web player failed, switching to the native player")
+        PlayerTypeSetting.select(.native)
+        nativeFallbackActive = true
+        PlayerSwitchManager.shared.handleSettingChanged()
+        return true
+    }
+
     /// Hands a video set in the background to the native player: the web player is a `WKWebView`
     /// and can't load a new one without a screen, so continuous play would go quiet.
     /// `.playWhenReady` is left out — `BackgroundPlaybackManager` switches itself.
