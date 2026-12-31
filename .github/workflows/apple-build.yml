@@ -1,7 +1,7 @@
 name: iOS and macOS build
 
 # Compiles the Unwatched app for iOS and macOS unsigned, so every push and pull request gets a
-# real compile check without signing secrets. tvos-build.yml does the same for UnwatchedTV.
+# real compile check without signing secrets, and runs the download unit tests. tvos-build.yml does the same for UnwatchedTV.
 on:
   push:
   pull_request:
@@ -12,6 +12,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    name: Download tests
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Run the tests that don't need the app
+        run: scripts/ci/test-downloads.sh
+
   build:
     strategy:
       fail-fast: false

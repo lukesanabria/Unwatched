@@ -183,7 +183,7 @@ private struct VideoDownloadRow: View {
             Text(record.errorMessage ?? String(localized: "Download failed"))
                 .font(.caption)
                 .foregroundStyle(.red)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

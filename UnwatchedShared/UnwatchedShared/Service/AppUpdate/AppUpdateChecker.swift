@@ -44,7 +44,7 @@ public final class AppUpdateChecker {
     public static let shared = AppUpdateChecker()
 
     public static let versionURL = URL(
-        string: "https://raw.githubusercontent.com/lukesanabria/Unwatched/app-version/version.json"
+        string: "https://raw.githubusercontent.com/lukesanabria/WuTube/app-version/version.json"
     )!
 
     /// Coming back to the foreground re-checks at most this often; a launch always checks.

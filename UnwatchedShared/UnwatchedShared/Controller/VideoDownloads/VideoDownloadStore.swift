@@ -47,6 +47,10 @@ public struct VideoDownloadRecord: Codable, Sendable, Identifiable, Equatable {
     /// The download's path relative to the home directory: the container's absolute path changes between launches.
     public var relativePath: String?
     public var errorMessage: String?
+    /// How often HLS was started again after failing. Kept here because a background download can outlive the app.
+    public var hlsRetries: Int?
+    /// What went wrong with HLS first, shown instead of the fallback's own error.
+    public var firstError: String?
     public var byteSize: Int64?
     public var segments: [Segment]
 }
