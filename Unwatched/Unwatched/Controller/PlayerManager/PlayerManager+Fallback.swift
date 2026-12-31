@@ -87,10 +87,11 @@ extension PlayerManager {
 
     /// Returns whether the native player took over, or already had.
     @MainActor
-    func standInWithNativePlayer() -> Bool {
+    func standInWithNativePlayer(evenIfBlocked: Bool = false) -> Bool {
         guard !PlayerTypeSetting.stored.playsNatively else { return true }
         guard Self.nativeFallbackEnabled else { return false }
-        if !BackgroundMonitor.inBackground, YoutubeBlockStore.shared.isActive {
+        let canUsePage = !evenIfBlocked && !BackgroundMonitor.inBackground
+        if canUsePage, YoutubeBlockStore.shared.isActive {
             Log.player.info("nativeFallback: YouTube is blocking the native player, not switching to it")
             return false
         }

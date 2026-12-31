@@ -43,6 +43,10 @@ final class YoutubeBlockTests: XCTestCase {
         YoutubeBlockStore.shared.clear()
         XCTAssertTrue(player.standInWithNativePlayer())
         XCTAssertEqual(PlayerTypeSetting.stored, .native)
+
+        defaults.set(PlayerTypeSetting.youtubeEmbedded.rawValue, forKey: Const.playerType)
+        YoutubeBlockStore.shared.record()
+        XCTAssertTrue(player.standInWithNativePlayer(evenIfBlocked: true))
     }
     #endif
 }
