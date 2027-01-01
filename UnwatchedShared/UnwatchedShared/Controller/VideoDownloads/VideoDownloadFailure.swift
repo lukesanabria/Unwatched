@@ -11,7 +11,9 @@ import Foundation
 public enum VideoDownloadFailure: Error, Equatable, Sendable {
     /// Stopped by the viewer, or by the system when the app is force-quit.
     case cancelled
+    /// Only for errors that say so: the viewer is told to free up space.
     case diskFull
+    /// The file couldn't be written, moved or found again, for any other reason.
     case notSaved
     /// Offline, timed out, or the connection dropped.
     case connection
@@ -26,7 +28,7 @@ public enum VideoDownloadFailure: Error, Equatable, Sendable {
     case http(Int)
     case noStream
     case unreadable
-    /// Anything else, with the domain and code so a report says what it was.
+    /// Anything else, with the domain and code.
     case other(String)
 
     public enum Step: Equatable, Sendable {
@@ -86,7 +88,7 @@ public enum VideoDownloadFailure: Error, Equatable, Sendable {
         case .diskFull:
             String(localized: "Not enough storage on this device. Free up some space, then try again.")
         case .notSaved:
-            String(localized: "The video couldn't be saved on this device. Check your storage, then try again.")
+            String(localized: "The app couldn't save the video file. Try again.")
         case .connection:
             String(localized: "The connection to YouTube failed. Check your internet connection, then try again.")
         case .blocked:
@@ -105,8 +107,8 @@ public enum VideoDownloadFailure: Error, Equatable, Sendable {
             String(localized: "No downloadable stream for this video")
         case .unreadable:
             String(localized: "YouTube's answer couldn't be read. Try again later.")
-        case .other(let code):
-            String(localized: "The download failed (\(code)). Try again.")
+        case .other:
+            String(localized: "The download failed. Try again.")
         }
     }
 }
@@ -125,7 +127,7 @@ public extension VideoDownloadFailure {
         } else if let error = error as? APIError {
             self = Self.from(error, hasSession: hasSession)
         } else {
-            self = Self.from(Self.chain(error as NSError))
+            self = Self.from(VideoDownloadErrorCode.chain(error as NSError))
         }
     }
 
@@ -143,21 +145,13 @@ public extension VideoDownloadFailure {
         }
     }
 
-    /// The error and what it was caused by, outermost first: AVFoundation wraps the real reason.
-    private static func chain(_ error: NSError) -> [NSError] {
-        var chain = [error]
-        while chain.count < 5, let next = chain.last?.userInfo[NSUnderlyingErrorKey] as? NSError {
-            chain.append(next)
-        }
-        return chain
-    }
-
     private static func from(_ chain: [NSError]) -> VideoDownloadFailure {
         if chain.contains(where: isDiskFull) { return .diskFull }
+        if chain.contains(where: { $0.domain == VideoDownloadProblem.domain }) { return .notSaved }
         if chain.contains(where: { $0.domain == NSURLErrorDomain && $0.code == NSURLErrorCancelled }) {
             return .cancelled
         }
-        if let status = chain.lazy.compactMap(httpStatus).first { return .http(status) }
+        if let status = chain.lazy.compactMap(VideoDownloadErrorCode.httpStatus).first { return .http(status) }
         if chain.contains(where: isNotSaved) { return .notSaved }
         if chain.contains(where: { $0.domain == NSURLErrorDomain && connectionCodes.contains($0.code) }) {
             return .connection
@@ -194,11 +188,4 @@ public extension VideoDownloadFailure {
         NSURLErrorDNSLookupFailed, NSURLErrorNotConnectedToInternet, NSURLErrorSecureConnectionFailed,
         NSURLErrorInternationalRoamingOff, NSURLErrorCallIsActive, NSURLErrorDataNotAllowed
     ]
-
-    /// An HLS download names a refused segment only in its text: "CoreMediaErrorDomain error -12660 - HTTP 403: Forbidden".
-    private static func httpStatus(_ error: NSError) -> Int? {
-        guard error.domain == "CoreMediaErrorDomain",
-              let match = error.localizedDescription.firstMatch(of: #/HTTP (\d{3})/#) else { return nil }
-        return Int(match.1)
-    }
 }

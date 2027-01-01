@@ -57,6 +57,7 @@ extension VideoDownloadRecord {
     mutating func resetRecovery() {
         hlsRetries = nil
         firstError = nil
+        firstCode = nil
         partialPath = nil
         partialSegments = nil
         idleResumes = nil

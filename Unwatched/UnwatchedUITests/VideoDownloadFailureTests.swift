@@ -90,7 +90,22 @@ final class VideoDownloadFailureTests: XCTestCase {
     func testFileThatCannotBeSaved() {
         XCTAssertEqual(VideoDownloadFailure(CocoaError(.fileWriteNoPermission)), .notSaved)
         XCTAssertEqual(VideoDownloadFailure(URLError(.cannotMoveFile)), .notSaved)
+        for problem in [VideoDownloadProblem.packageMissing, .locationUnknown, .fileMissing, .fileNotMoved] {
+            XCTAssertEqual(VideoDownloadFailure(problem.error()), .notSaved, "\(problem)")
+        }
         XCTAssertEqual(VideoDownloadFailure.notSaved.step(afterRetries: 0), .giveUp)
+    }
+
+    func testOnlyAFullDiskIsBlamedOnStorage() {
+        let others: [VideoDownloadFailure] = [
+            .cancelled, .notSaved, .connection, .blocked, .noSession, .http(401), .http(500), .noStream, .unreadable, .other("x 1")
+        ]
+        for failure in others {
+            XCTAssertFalse(failure.message.localizedCaseInsensitiveContains("storage"), failure.message)
+        }
+        XCTAssertTrue(VideoDownloadFailure.diskFull.message.contains("storage"))
+        let full = error(NSPOSIXErrorDomain, Int(ENOSPC))
+        XCTAssertEqual(VideoDownloadFailure(VideoDownloadProblem.fileNotMoved.error(because: full)), .diskFull)
     }
 
     // MARK: Which error is shown
@@ -121,7 +136,47 @@ final class VideoDownloadFailureTests: XCTestCase {
 
     func testUnknownErrorKeepsItsCode() {
         XCTAssertEqual(VideoDownloadFailure(error("SomeDomain", 42)), .other("SomeDomain 42"))
-        XCTAssertTrue(VideoDownloadFailure.other("SomeDomain 42").message.contains("SomeDomain 42"))
+        XCTAssertEqual(VideoDownloadErrorCode.describe(error("SomeDomain", 42)), "SomeDomain 42")
+    }
+
+    // MARK: The code for a screenshot
+
+    func testCodeNamesTheErrorAndItsCause() {
+        XCTAssertEqual(
+            VideoDownloadErrorCode.describe(error("AVFoundationErrorDomain", -11800, underlying: refusedSegment)),
+            "AVFoundationErrorDomain -11800 / CoreMediaErrorDomain -12660 HTTP 403"
+        )
+        XCTAssertEqual(
+            VideoDownloadErrorCode.describe(VideoDownloadProblem.fileNotMoved.error(because: CocoaError(.fileWriteNoPermission))),
+            "WuTube 4 / NSCocoaErrorDomain 513"
+        )
+        XCTAssertEqual(VideoDownloadErrorCode.describe(APIError.httpError(429)), "YouTube HTTP 429")
+        XCTAssertEqual(VideoDownloadErrorCode.describe(VideoDownloadFailure.http(403)), "HTTP 403")
+    }
+
+    func testCodeHoldsNoLinksPathsOrText() {
+        let secret = "https://example.com/u/someone?ip=1.2.3.4"
+        let leaky = NSError(domain: secret, code: 7, userInfo: [
+            NSLocalizedDescriptionKey: secret, NSURLErrorFailingURLStringErrorKey: secret, NSFilePathErrorKey: "/var/mobile/x"
+        ])
+        let errors: [any Error] = [
+            leaky, error("Outer", 1, underlying: leaky), APIError.unavailable(secret), APIError.invalidURL(secret),
+            APIError.decodingError(secret), APIError.botCheck(secret), VideoDownloadFailure.video(secret),
+            VideoDownloadFailure.unplayable(secret), VideoDownloadFailure.other(secret)
+        ]
+        for error in errors {
+            let code = VideoDownloadErrorCode.describe(error)
+            XCTAssertFalse(code.contains(":") || code.contains("?") || code.contains("//"), code)
+            XCTAssertFalse(code.contains("someone?") || code.contains("mobile"), code)
+        }
+        XCTAssertFalse(VideoDownloadFailure(leaky).message.contains("example"))
+    }
+
+    func testCodeIsShownBelowTheReason() {
+        XCTAssertEqual(VideoDownloadErrorCode.text("Reason.", codes: [nil, "B 2"], build: "26"), "Reason.\nError code: B 2 (build 26)")
+        XCTAssertEqual(VideoDownloadErrorCode.text("Reason.", codes: ["A 1", "B 2"], build: "26"),
+                       "Reason.\nError code: A 1 → B 2 (build 26)")
+        XCTAssertEqual(VideoDownloadErrorCode.text("Reason.", codes: ["A 1", "A 1"], build: nil), "Reason.\nError code: A 1")
     }
 
     // MARK: Saved records
@@ -134,5 +189,6 @@ final class VideoDownloadFailureTests: XCTestCase {
         let record = try JSONDecoder().decode(VideoDownloadRecord.self, from: Data(json.utf8))
         XCTAssertNil(record.hlsRetries)
         XCTAssertNil(record.firstError)
+        XCTAssertNil(record.firstCode)
     }
 }

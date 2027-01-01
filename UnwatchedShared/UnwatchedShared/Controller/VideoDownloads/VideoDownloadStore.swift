@@ -51,6 +51,8 @@ public struct VideoDownloadRecord: Codable, Sendable, Identifiable, Equatable {
     public var hlsRetries: Int?
     /// What went wrong with HLS first, shown instead of the fallback's own error.
     public var firstError: String?
+    /// That failure's code, shown together with the last one's (`VideoDownloadErrorCode`).
+    public var firstCode: String?
     /// The unfinished HLS package, relative like `relativePath`. Never played: it isn't in `relativePath` until done.
     public var partialPath: String?
     /// How many segments the package held when the download last stopped.
@@ -62,6 +64,13 @@ public struct VideoDownloadRecord: Codable, Sendable, Identifiable, Equatable {
     public var linkExpires: Date?
     public var byteSize: Int64?
     public var segments: [Segment]
+
+    /// Whether the package is this download's. Compared by name, which the system makes unique: the same file can be
+    /// reported with different paths.
+    func owns(package path: String) -> Bool {
+        let name = URL(filePath: path).lastPathComponent
+        return [partialPath, relativePath].contains { $0.map { URL(filePath: $0).lastPathComponent } == name }
+    }
 }
 
 public enum VideoDownloadStore {
@@ -104,13 +113,19 @@ public enum VideoDownloadStore {
         directory?.appending(path: youtubeId + ".movpkg", directoryHint: .isDirectory)
     }
 
-    static func relativePath(of url: URL) -> String {
-        let home = homeDirectory.standardizedFileURL.path
-        // how the system reports where it put a package
-        let plain = url.path.hasPrefix("/.nofollow/") ? URL(filePath: String(url.path.dropFirst(10))) : url
-        let path = plain.standardizedFileURL.path
-        guard path.hasPrefix(home) else { return path }
-        return String(path.dropFirst(home.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    static func relativePath(of url: URL, home: URL = homeDirectory) -> String {
+        let home = plainPath(home) + "/"
+        let path = plainPath(url)
+        return path.hasPrefix(home) ? String(path.dropFirst(home.count)) : path
+    }
+
+    /// One spelling for a file the system names in several ways: `/var/…`, `/private/var/…`, `/.nofollow/private/var/…`.
+    /// `standardizedFileURL` alone only drops `/private` once the file exists, which a package doesn't at first.
+    private static func plainPath(_ url: URL) -> String {
+        let followed = url.path.hasPrefix("/.nofollow/") ? URL(filePath: String(url.path.dropFirst(10))) : url
+        let path = followed.standardizedFileURL.path
+        let isLinked = ["/private/var/", "/private/tmp/"].contains { path.hasPrefix($0) }
+        return isLinked ? String(path.dropFirst("/private".count)) : path
     }
 
     static func absoluteUrl(_ relativePath: String) -> URL {
@@ -167,8 +182,15 @@ public enum VideoDownloadStore {
     // MARK: Packages
 
     /// Into the downloads folder; left where the system put it when that fails, which still plays.
-    static func movePackage(_ location: URL, youtubeId: String) -> URL? {
-        guard FileManager.default.fileExists(atPath: location.path) else { return nil }
+    /// - Parameter locations: where it may be; the first one that's there is used.
+    /// - Throws: a `VideoDownloadProblem`, with the reason the first location can't be reached.
+    static func movePackage(from locations: [URL], youtubeId: String) throws -> URL {
+        guard let first = locations.first else { throw VideoDownloadProblem.locationUnknown.error() }
+        guard let location = locations.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            var reason: (any Error)?
+            do { _ = try first.checkResourceIsReachable() } catch { reason = error }
+            throw VideoDownloadProblem.packageMissing.error(because: reason)
+        }
         guard let destination = VideoDownloadStore.packageUrl(youtubeId) else { return location }
         try? FileManager.default.removeItem(at: destination)
         do {
