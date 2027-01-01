@@ -14,8 +14,10 @@ import Synchronization
 /// The stream is resolved like the Apple TV does it (`TvStreamResolver`): the VISIONOS client's HLS, H.264 up to
 /// 1080p with the VP9 variants left out, saved by a background `AVAssetDownloadURLSession` so it keeps going while
 /// the app is suspended. Without HLS, the 360p muxed file the app clients serve is saved with a background
-/// `URLSession` instead. Stream URLs expire after a few hours, so a download is resolved and started right away, and
-/// a failure is kept with the record so it can be retried.
+/// `URLSession` instead. Stream URLs expire after a few hours, so a download is resolved and started right away.
+///
+/// One refused segment ends an HLS download, so it's started again with a fresh link before falling back
+/// (`VideoDownloadFailure` decides). What still fails is kept with the record, with the reason, and can be retried.
 @MainActor
 @Observable
 public final class VideoDownloadManager {
@@ -117,7 +119,7 @@ public final class VideoDownloadManager {
             segments: records[video.youtubeId]?.segments ?? []
         )
         update(record)
-        start(record.youtubeId, muxedOnly: false)
+        start(record.youtubeId)
     }
 
     public func retry(_ youtubeId: String) {
@@ -125,12 +127,14 @@ public final class VideoDownloadManager {
         VideoDownloadStore.remove(youtubeId, relativePath: record.relativePath)
         record.state = .resolving
         record.errorMessage = nil
+        record.hlsRetries = nil
+        record.firstError = nil
         record.relativePath = nil
         record.kind = nil
         record.triedMuxed = false
         record.createdAt = .now
         update(record)
-        start(youtubeId, muxedOnly: false)
+        start(youtubeId)
     }
 
     /// Stops a running download, or deletes a finished one, and removes it from the list.
@@ -168,9 +172,13 @@ public final class VideoDownloadManager {
 
     // MARK: - Starting
 
-    private func start(_ youtubeId: String, muxedOnly: Bool) {
+    private func start(_ youtubeId: String, muxedOnly: Bool = false, after pause: Double = 0) {
         resolveTasks[youtubeId]?.cancel()
         resolveTasks[youtubeId] = Task { [weak self] in
+            if pause > 0 {
+                try? await Task.sleep(for: .seconds(pause))
+                guard !Task.isCancelled else { return }
+            }
             await self?.resolveAndStart(youtubeId, muxedOnly: muxedOnly)
         }
     }
@@ -179,7 +187,16 @@ public final class VideoDownloadManager {
         #if os(iOS)
         async let segments = VideoDownloadSegments.fetch(for: youtubeId)
 
-        if !muxedOnly, let master = await hlsMaster(for: youtubeId) {
+        if !muxedOnly {
+            let master: URL
+            do {
+                master = try await hlsMaster(for: youtubeId)
+            } catch {
+                guard !Task.isCancelled else { return }
+                let hasSession = await api.currentVisitorData() != nil
+                handleHLSFailure(youtubeId, VideoDownloadFailure(error, hasSession: hasSession))
+                return
+            }
             let asset = AVURLAsset(url: master, options: [
                 "AVURLAssetHTTPHeaderFieldsKey": [
                     "User-Agent": InnerTubeClients.VisionOS.userAgent,
@@ -226,7 +243,7 @@ public final class VideoDownloadManager {
             Log.player.info("video download started (muxed): \(youtubeId)")
         } catch {
             guard !Task.isCancelled else { return }
-            fail(youtubeId, message: error.localizedDescription)
+            failFallback(youtubeId, VideoDownloadFailure(error))
         }
         #endif
     }
@@ -245,16 +262,15 @@ public final class VideoDownloadManager {
         return NSCompoundPredicate(andPredicateWithSubpredicates: [h264, height])
     }
 
-    private func hlsMaster(for youtubeId: String) async -> URL? {
+    private func hlsMaster(for youtubeId: String) async throws -> URL {
         do {
-            let master = try await api.fetchPlayerInfoVisionOS(videoId: youtubeId).hlsURL
-            if master == nil {
-                Log.player.info("video download: VisionOS client returned no HLS for \(youtubeId)")
+            guard let master = try await api.fetchPlayerInfoVisionOS(videoId: youtubeId).hlsURL else {
+                throw VideoDownloadFailure.noStream
             }
             return master
         } catch {
             Log.player.info("video download: VisionOS client failed for \(youtubeId): \(error.localizedDescription)")
-            return nil
+            throw error
         }
     }
 
@@ -278,7 +294,7 @@ public final class VideoDownloadManager {
                 firstError = firstError ?? error
             }
         }
-        throw firstError ?? VideoDownloadError.noStream
+        throw firstError ?? VideoDownloadFailure.noStream
     }
     #endif
 
@@ -309,27 +325,69 @@ public final class VideoDownloadManager {
             Log.player.info("video download finished: \(youtubeId), \(record.byteSize ?? 0) bytes")
             return
         }
-        if (error as? URLError)?.code == .cancelled || (error as NSError?)?.code == NSURLErrorCancelled {
+        let failure = error.map { VideoDownloadFailure($0) } ?? .notSaved
+        if failure == .cancelled {
             if record.state == .downloading {
-                fail(youtubeId, message: String(localized: "Download stopped"))
+                fail(youtubeId, message: failure.message)
             }
             return
         }
-        if record.kind == .hls, !record.triedMuxed {
-            Log.player.info("video download: HLS failed for \(youtubeId), trying the muxed file: \(error?.localizedDescription ?? "")")
-            record.state = .resolving
-            record.triedMuxed = true
-            update(record)
-            start(youtubeId, muxedOnly: true)
-            return
+        if let error {
+            Log.player.info("video download: \(record.kind?.rawValue ?? "?") failed for \(youtubeId): \(error as NSError)")
         }
-        fail(youtubeId, message: error?.localizedDescription ?? String(localized: "Download failed"))
+        if record.kind == .hls, !record.triedMuxed {
+            handleHLSFailure(youtubeId, failure)
+        } else {
+            failFallback(youtubeId, failure)
+        }
     }
 
     fileprivate func didFinishBackgroundEvents(_ identifier: String?) {
         guard let identifier else { return }
         let completions = backgroundEventsCompletions.removeValue(forKey: identifier) ?? []
-        completions.forEach { $0() }
+        guard !completions.isEmpty else { return }
+        Task {
+            // the system suspends the app once these are called, which would leave a retry waiting for the next launch
+            let deadline = Date.now + Self.backgroundRetryTime
+            while records.values.contains(where: { $0.state == .resolving }), .now < deadline {
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            completions.forEach { $0() }
+        }
+    }
+
+    /// The system allows about 30s in the background.
+    private static let backgroundRetryTime: TimeInterval = 20
+
+    // MARK: - Failures
+
+    /// Resolving or downloading HLS failed: a fresh link, the 360p file, or giving up.
+    private func handleHLSFailure(_ youtubeId: String, _ failure: VideoDownloadFailure) {
+        guard var record = records[youtubeId] else { return }
+        let retries = record.hlsRetries ?? 0
+        let step = failure.step(afterRetries: retries)
+        Log.player.info("video download: HLS failed for \(youtubeId) after \(retries) retries: \(failure.message) → \(String(describing: step))")
+        if step == .giveUp {
+            fail(youtubeId, message: failure.finalMessage(first: record.firstError, duringFallback: false))
+            return
+        }
+        progress[youtubeId] = nil
+        record.firstError = record.firstError ?? failure.message
+        record.errorMessage = nil
+        record.state = .resolving
+        if case .retryHLS(let pause) = step {
+            record.hlsRetries = retries + 1
+            update(record)
+            start(youtubeId, after: pause)
+        } else {
+            record.triedMuxed = true
+            update(record)
+            start(youtubeId, muxedOnly: true)
+        }
+    }
+
+    private func failFallback(_ youtubeId: String, _ failure: VideoDownloadFailure) {
+        fail(youtubeId, message: failure.finalMessage(first: records[youtubeId]?.firstError, duringFallback: true))
     }
 
     // MARK: - Helpers
@@ -382,17 +440,9 @@ public final class VideoDownloadManager {
                FileManager.default.fileExists(atPath: VideoDownloadStore.absoluteUrl(path).path) {
                 continue
             }
-            fail(record.youtubeId, message: String(localized: "Download interrupted"))
+            fail(record.youtubeId, message: record.firstError ?? String(localized: "Download interrupted"))
         }
         #endif
-    }
-}
-
-public enum VideoDownloadError: LocalizedError {
-    case noStream
-
-    public var errorDescription: String? {
-        String(localized: "No downloadable stream for this video")
     }
 }
 
@@ -446,6 +496,8 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
 
     /// Where each HLS package was written; moved into the downloads folder once the task completes.
     private let packageLocations = Mutex<[String: URL]>([:])
+    /// Why a finished 360p file wasn't kept; the task itself completes without an error then.
+    private let fileFailures = Mutex<[String: VideoDownloadFailure]>([:])
 
     // HLS
 
@@ -485,7 +537,9 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
         guard let youtubeId = downloadTask.taskDescription,
               let destination = VideoDownloadStore.muxedFileUrl(youtubeId) else { return }
         guard downloadTask.response?.isSuccessfulHttp != false else {
-            Log.player.info("video download rejected: \(youtubeId)")
+            let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+            Log.player.info("video download rejected: \(youtubeId), HTTP \(status)")
+            fileFailures.withLock { $0[youtubeId] = .http(status) }
             return
         }
         // the temporary file is gone once this returns
@@ -494,6 +548,8 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
             try FileManager.default.moveItem(at: location, to: destination)
         } catch {
             Log.player.error("video download failed to store: \(error.localizedDescription)")
+            let failure = VideoDownloadFailure(error)
+            fileFailures.withLock { $0[youtubeId] = failure == .diskFull ? .diskFull : .notSaved }
         }
     }
 
@@ -516,6 +572,7 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let youtubeId = task.taskDescription else { return }
         var stored: URL?
+        let fileFailure = fileFailures.withLock { $0.removeValue(forKey: youtubeId) }
         if task is AVAssetDownloadTask {
             let location = packageLocations.withLock { $0.removeValue(forKey: youtubeId) }
             if error == nil, let location {
@@ -523,12 +580,12 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
             } else if let location {
                 try? FileManager.default.removeItem(at: location)
             }
-        } else if error == nil, task.response?.isSuccessfulHttp != false,
+        } else if error == nil, fileFailure == nil, task.response?.isSuccessfulHttp != false,
                   let file = VideoDownloadStore.muxedFileUrl(youtubeId),
                   FileManager.default.fileExists(atPath: file.path) {
             stored = file
         }
-        let failure: Error? = stored == nil ? (error ?? VideoDownloadError.noStream) : nil
+        let failure: Error? = stored == nil ? (error ?? fileFailure ?? VideoDownloadFailure.notSaved) : nil
         Task { @MainActor in
             VideoDownloadManager.shared.didFinish(youtubeId, storedAt: stored, error: failure)
         }

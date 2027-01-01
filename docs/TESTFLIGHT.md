@@ -47,7 +47,7 @@ The App Store Connect API can't create an app record or an API key, so these ste
 
 **D. Team ID** at developer.apple.com > Account > Membership details: copy **Team ID** (10 characters).
 
-**E. GitHub secrets** at github.com/lukesanabria/Unwatched > Settings > Secrets and variables > Actions > New repository secret
+**E. GitHub secrets** at github.com/lukesanabria/WuTube > Settings > Secrets and variables > Actions > New repository secret
 
 | Secret | Value |
 | --- | --- |
@@ -71,7 +71,7 @@ At appstoreconnect.apple.com > Apps > your app:
 4. In the sidebar, click **Add Platform** (the **+** next to the platform list) > **iOS**. Do it again for **macOS**. The iOS platform covers iPhone and iPad.
 
 **G. Build**
-1. github.com/lukesanabria/Unwatched > Actions > **tvOS TestFlight** > **Run workflow** > branch `main` > Run workflow.
+1. github.com/lukesanabria/WuTube > Actions > **tvOS TestFlight** > **Run workflow** > branch `main` > Run workflow.
 2. For iPhone, iPad and Mac: Actions > **iOS and macOS TestFlight** > **Run workflow** > branch `main`, platforms `both` > Run workflow.
 3. Wait for it to finish (about 15 minutes for tvOS, 25 for iOS/macOS), then 5 to 30 minutes for Apple to process the build.
 
@@ -94,7 +94,7 @@ When a newer TestFlight build is out, WuTube covers the whole screen with "A new
 
 The TestFlight workflows do it after a successful upload:
 1. **Wait for TestFlight processing** polls the App Store Connect API (same API key) until Apple has processed the build (`VALID`) and it's in the internal TestFlight group (up to 75 minutes). Failed uploads never get here. Schema bootstrap builds are never announced.
-2. **Announce update to installed apps** runs only after step 1 succeeded, so `build` and `minimumBuild` never name a build that can't be installed from TestFlight yet. It writes the build to [`version.json`](https://github.com/lukesanabria/Unwatched/blob/app-version/version.json) on the `app-version` branch (created on first use; it holds only that file). The apps read it from `raw.githubusercontent.com`, which can lag up to 5 minutes. Commits made by the workflow's token don't start any workflow, and nothing on that branch is built.
+2. **Announce update to installed apps** runs only after step 1 succeeded, so `build` and `minimumBuild` never name a build that can't be installed from TestFlight yet. It writes the build to [`version.json`](https://github.com/lukesanabria/WuTube/blob/app-version/version.json) on the `app-version` branch (created on first use; it holds only that file). The apps read it from `raw.githubusercontent.com`, which can lag up to 5 minutes. Commits made by the workflow's token don't start any workflow, and nothing on that branch is built.
 
 When starting **tvOS TestFlight** or **iOS and macOS TestFlight**, three options control it:
 - **announce_update** (on by default): untick for a build nobody should be told about.
@@ -126,7 +126,7 @@ Why not the bootstrap build: Apple's own generator (`initializeCloudKitSchema`) 
 1. Open [CloudKit Console](https://icloud.developer.apple.com/dashboard/) and sign in with the developer account.
 2. Open the account menu (your name or initials, top right) > **Settings**. Apple's docs call this "the Settings section for your user account".
 3. Under **Tokens** (management tokens), click **+** / **Generate Management Token**. Name it `GitHub Actions` and create it. Copy the token right away; it isn't shown again.
-4. github.com/lukesanabria/Unwatched > Settings > Secrets and variables > Actions > New repository secret. Name **`CLOUDKIT_MANAGEMENT_TOKEN`**, value: the token.
+4. github.com/lukesanabria/WuTube > Settings > Secrets and variables > Actions > New repository secret. Name **`CLOUDKIT_MANAGEMENT_TOKEN`**, value: the token.
 
 The workflow also uses `APPLE_TEAM_ID`, which already exists.
 
@@ -173,7 +173,8 @@ Downloads only happen when you ask; nothing downloads on its own.
   - **Detail page:** the **⋯** menu at the top.
 - **Downloading also queues the video:** it's added to the end of the queue. A video already in the queue keeps its place, and whatever is playing keeps playing. Deleting a download leaves the video in the queue.
 - **Downloads list:** Library > **Downloads** shows progress, failures (tap ↻ to retry), size per video and the total. Tap a finished download to play it, also offline. Swipe to cancel or delete; **Delete All** in the toolbar.
-- **Quality:** the same stream the Apple TV plays (VISIONOS client HLS, H.264 up to 1080p). When a video has no HLS stream, the 360p file is saved instead (marked "360p"). Stream links expire after a few hours, so a download starts right away and keeps going in the background; one that fails says so in the list and can be retried.
+- **Quality:** the same stream the Apple TV plays (VISIONOS client HLS, H.264 up to 1080p). When a video has no HLS stream, the 360p file is saved instead (marked "360p"). Stream links expire after a few hours, so a download starts right away and keeps going in the background.
+- **When it fails:** the 1080p stream is tried again twice with a fresh link, from the start, and then the 360p file. YouTube refuses most 360p files at the moment (December 2026). If nothing works, the list says why in red, and you can tap ↻ to try again. It doesn't retry when you cancel, when storage is full, when the video can't be played, or when YouTube is blocking the network.
 - **Playback:** a downloaded video always plays from the device (even online), in the native player. SponsorBlock sponsor and self-promotion segments are saved with the download and skipped offline.
 - **Badge:** in the queue and every list, a downloaded video has a white ↓ in a dark badge at the bottom left of its thumbnail. While it downloads the badge is a ring that fills up; a yellow ⚠︎ means it failed.
 - Downloads stay on that device: they don't sync through iCloud and aren't backed up. Not available on the Mac.
