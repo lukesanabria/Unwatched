@@ -51,6 +51,15 @@ public struct VideoDownloadRecord: Codable, Sendable, Identifiable, Equatable {
     public var hlsRetries: Int?
     /// What went wrong with HLS first, shown instead of the fallback's own error.
     public var firstError: String?
+    /// The unfinished HLS package, relative like `relativePath`. Never played: it isn't in `relativePath` until done.
+    public var partialPath: String?
+    /// How many segments the package held when the download last stopped.
+    public var partialSegments: Int?
+    /// How many resumes in a row added nothing, and how many there were in all.
+    public var idleResumes: Int?
+    public var resumes: Int?
+    /// When the stream link the package was started with stops working.
+    public var linkExpires: Date?
     public var byteSize: Int64?
     public var segments: [Segment]
 }
@@ -97,7 +106,9 @@ public enum VideoDownloadStore {
 
     static func relativePath(of url: URL) -> String {
         let home = homeDirectory.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
+        // how the system reports where it put a package
+        let plain = url.path.hasPrefix("/.nofollow/") ? URL(filePath: String(url.path.dropFirst(10))) : url
+        let path = plain.standardizedFileURL.path
         guard path.hasPrefix(home) else { return path }
         return String(path.dropFirst(home.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
@@ -110,17 +121,26 @@ public enum VideoDownloadStore {
     }
 
     static func loadRecords() -> [String: VideoDownloadRecord] {
+        loadRecords(in: directory).records
+    }
+
+    /// - Returns: also whether some record couldn't be read, so its files look like nobody's.
+    static func loadRecords(in directory: URL?) -> (records: [String: VideoDownloadRecord], complete: Bool) {
         guard let directory,
               let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        else { return [:] }
+        else { return ([:], false) }
         let decoder = JSONDecoder()
         var records = [String: VideoDownloadRecord]()
+        var complete = true
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
-                  let record = try? decoder.decode(VideoDownloadRecord.self, from: data) else { continue }
+                  let record = try? decoder.decode(VideoDownloadRecord.self, from: data) else {
+                complete = false
+                continue
+            }
             records[record.youtubeId] = record
         }
-        return records
+        return (records, complete)
     }
 
     static func save(_ record: VideoDownloadRecord) {
@@ -142,6 +162,55 @@ public enum VideoDownloadStore {
         for url in [recordUrl(youtubeId), muxedFileUrl(youtubeId), packageUrl(youtubeId)].compactMap({ $0 }) {
             try? fileManager.removeItem(at: url)
         }
+    }
+
+    // MARK: Packages
+
+    /// Into the downloads folder; left where the system put it when that fails, which still plays.
+    static func movePackage(_ location: URL, youtubeId: String) -> URL? {
+        guard FileManager.default.fileExists(atPath: location.path) else { return nil }
+        guard let destination = VideoDownloadStore.packageUrl(youtubeId) else { return location }
+        try? FileManager.default.removeItem(at: destination)
+        do {
+            try FileManager.default.moveItem(at: location, to: destination)
+            return destination
+        } catch {
+            Log.player.error("video download: package not moved: \(error.localizedDescription)")
+            return location
+        }
+    }
+
+    /// How many segments a package holds: each is a `.frag` file in it.
+    static func savedSegments(in package: URL) -> Int {
+        guard let files = FileManager.default.enumerator(at: package, includingPropertiesForKeys: nil) else { return 0 }
+        var count = 0
+        for case let file as URL in files where file.pathExtension == "frag" {
+            count += 1
+        }
+        return count
+    }
+
+    static func removePartial(_ relativePath: String?) {
+        guard let relativePath, relativePath.hasSuffix(".movpkg") else { return }
+        try? FileManager.default.removeItem(at: absoluteUrl(relativePath))
+    }
+
+    /// Packages where the system writes them (`Library/com.apple.UserManagedAssets.…`) that no record mentions.
+    /// Finished ones are normally moved to `directory`, which isn't searched. Compared by name, which the system makes
+    /// unique: the path to the same file changes between launches.
+    static func unreferencedPackages(
+        in library: URL = .libraryDirectory,
+        records: some Collection<VideoDownloadRecord>
+    ) -> [URL] {
+        let fileManager = FileManager.default
+        let known = Set(records.flatMap { [$0.relativePath, $0.partialPath] }.compactMap {
+            $0.map { URL(filePath: $0).lastPathComponent }
+        })
+        let folders = (try? fileManager.contentsOfDirectory(at: library, includingPropertiesForKeys: nil)) ?? []
+        return folders
+            .filter { $0.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") }
+            .flatMap { (try? fileManager.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+            .filter { $0.pathExtension == "movpkg" && !known.contains($0.lastPathComponent) }
     }
 
     /// The finished download's file, if it's still there.

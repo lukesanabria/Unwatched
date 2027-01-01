@@ -30,6 +30,8 @@ public enum VideoDownloadFailure: Error, Equatable, Sendable {
     case other(String)
 
     public enum Step: Equatable, Sendable {
+        /// Carry on with the partial file and the same link after this many seconds.
+        case resume(after: Double)
         /// Ask for a fresh link and start HLS again after this many seconds.
         case retryHLS(after: Double)
         case fallBackTo360p
@@ -39,7 +41,15 @@ public enum VideoDownloadFailure: Error, Equatable, Sendable {
     /// The pause before each HLS retry; as many retries as entries.
     static let retryPauses: [Double] = [3, 10]
 
-    /// What to do when resolving or downloading HLS failed. `retries` is how many were already made.
+    /// Whether what's saved so far may be worth resuming: a refused segment, a lost connection, or something unknown.
+    var canResume: Bool {
+        switch self {
+        case .http, .connection, .other: true
+        default: false
+        }
+    }
+
+    /// What to do when resolving or downloading HLS failed and there's nothing to resume. `retries` is how many were already made.
     public func step(afterRetries retries: Int) -> Step {
         switch self {
         case .cancelled, .diskFull, .notSaved, .blocked, .unplayable:
