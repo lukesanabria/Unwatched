@@ -137,6 +137,8 @@ final class VideoDownloadRecoveryTests: XCTestCase {
         var record = try makeRecord()
         _ = record.nextStep(after: refused, savedSegments: 299)
         record.partialPath = "Library/x.movpkg"
+        record.firstError = "Reason."
+        record.firstCode = "A 1"
         var loaded = try JSONDecoder().decode(VideoDownloadRecord.self, from: JSONEncoder().encode(record))
         XCTAssertEqual(loaded, record)
         XCTAssertEqual(loaded.nextStep(after: refused, savedSegments: 299), .resume(after: 15))
@@ -214,6 +216,52 @@ final class VideoDownloadRecoveryTests: XCTestCase {
         let relative = "Library/com.apple.UserManagedAssets.AbCdEf/a.movpkg"
         for prefix in ["", "/.nofollow"] {
             XCTAssertEqual(VideoDownloadStore.relativePath(of: URL(filePath: "\(prefix)\(home)/\(relative)")), relative)
+        }
+    }
+
+    /// An iPhone's home is under /var, a link to /private/var. Both spellings must give one path, also before the
+    /// package exists: build 25 took them for two packages, and removed the finished one.
+    func testPathIsTheSameBeforeAndAfterThePackageExists() throws {
+        let home = URL(filePath: "/var/tmp/\(UUID().uuidString)", directoryHint: .isDirectory)
+        let relative = "Library/com.apple.UserManagedAssets.AbCdEf/a.movpkg"
+        let package = home.appending(path: relative)
+        defer { try? FileManager.default.removeItem(at: home) }
+        func paths() -> [String] {
+            ["", "/private", "/.nofollow", "/.nofollow/private"].map {
+                VideoDownloadStore.relativePath(of: URL(filePath: $0 + package.path), home: home)
+            }
+        }
+        XCTAssertEqual(paths(), Array(repeating: relative, count: 4))
+        try makePackage(package, segments: 1)
+        XCTAssertEqual(paths(), Array(repeating: relative, count: 4))
+        XCTAssertEqual(VideoDownloadStore.relativePath(of: package, home: URL(filePath: "/private" + home.path)), relative)
+
+        let neighbour = URL(filePath: home.path + "2/a.movpkg")
+        XCTAssertEqual(VideoDownloadStore.relativePath(of: neighbour, home: home), neighbour.path)
+    }
+
+    func testDownloadOwnsItsPackageUnderAnyPath() throws {
+        var record = try makeRecord()
+        XCTAssertFalse(record.owns(package: "Library/a.movpkg"))
+        record.partialPath = "/private/var/old/Library/a.movpkg"
+        XCTAssertTrue(record.owns(package: "Library/a.movpkg"))
+        XCTAssertFalse(record.owns(package: "Library/b.movpkg"))
+        record.partialPath = nil
+        record.relativePath = "Library/b.movpkg"
+        XCTAssertTrue(record.owns(package: "/.nofollow/private/var/x/b.movpkg"))
+    }
+
+    func testMissingPackageSaysWhy() throws {
+        try withLibrary { _, assets in
+            let gone = assets.appending(path: "gone.movpkg"), there = assets.appending(path: "there.movpkg")
+            XCTAssertThrowsError(try VideoDownloadStore.movePackage(from: [gone], youtubeId: "abc")) { error in
+                XCTAssertEqual(VideoDownloadErrorCode.describe(error), "WuTube 1 / NSCocoaErrorDomain 260 / NSPOSIXErrorDomain 2")
+            }
+            XCTAssertThrowsError(try VideoDownloadStore.movePackage(from: [], youtubeId: "abc")) { error in
+                XCTAssertEqual(VideoDownloadErrorCode.describe(error), "WuTube 2")
+            }
+            try makePackage(there, segments: 1)
+            XCTAssertEqual(try VideoDownloadStore.movePackage(from: [gone, there], youtubeId: "abc"), there)
         }
     }
 

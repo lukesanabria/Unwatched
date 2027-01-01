@@ -11,6 +11,7 @@ trap 'rm -rf "$package"' EXIT
 
 mkdir -p "$package/Sources/UnwatchedShared" "$package/Tests/UnwatchedSharedTests"
 cp "$shared/Controller/VideoDownloads/VideoDownloadFailure.swift" \
+   "$shared/Controller/VideoDownloads/VideoDownloadErrorCode.swift" \
    "$shared/Controller/VideoDownloads/VideoDownloadRecovery.swift" \
    "$shared/Controller/VideoDownloads/VideoDownloadStore.swift" \
    "$shared/InnerTube/Core/InnerTubeModels.swift" \
