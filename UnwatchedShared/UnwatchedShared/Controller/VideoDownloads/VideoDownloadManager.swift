@@ -16,8 +16,8 @@ import Synchronization
 /// the app is suspended. Without HLS, the 360p muxed file the app clients serve is saved with a background
 /// `URLSession` instead. Stream URLs expire after a few hours, so a download is resolved and started right away.
 ///
-/// One refused segment ends an HLS download, so it's started again with a fresh link before falling back
-/// (`VideoDownloadFailure` decides). What still fails is kept with the record, with the reason, and can be retried.
+/// One refused segment ends an HLS download, so it's resumed from the partial package, or started again with a fresh
+/// link, before falling back (`VideoDownloadRecovery` decides). What still fails is kept with the record, with the reason, and can be retried.
 @MainActor
 @Observable
 public final class VideoDownloadManager {
@@ -127,8 +127,8 @@ public final class VideoDownloadManager {
         VideoDownloadStore.remove(youtubeId, relativePath: record.relativePath)
         record.state = .resolving
         record.errorMessage = nil
-        record.hlsRetries = nil
-        record.firstError = nil
+        VideoDownloadStore.removePartial(record.partialPath)
+        record.resetRecovery()
         record.relativePath = nil
         record.kind = nil
         record.triedMuxed = false
@@ -143,6 +143,7 @@ public final class VideoDownloadManager {
         progress[youtubeId] = nil
         resolveTasks.removeValue(forKey: youtubeId)?.cancel()
         VideoDownloadStore.remove(youtubeId, relativePath: record?.relativePath)
+        VideoDownloadStore.removePartial(record?.partialPath)
         cancelTasks(for: youtubeId)
     }
 
@@ -197,30 +198,11 @@ public final class VideoDownloadManager {
                 handleHLSFailure(youtubeId, VideoDownloadFailure(error, hasSession: hasSession))
                 return
             }
-            let asset = AVURLAsset(url: master, options: [
-                "AVURLAssetHTTPHeaderFieldsKey": [
-                    "User-Agent": InnerTubeClients.VisionOS.userAgent,
-                    "Origin": "https://www.youtube.com",
-                    "Referer": "https://www.youtube.com/"
-                ]
-            ])
-            let mediaSelection = await OriginalAudio.mediaSelection(for: asset)
-            guard !Task.isCancelled, var record = records[youtubeId] else { return }
-            let configuration = AVAssetDownloadConfiguration(asset: asset, title: record.title)
-            if let mediaSelection {
-                configuration.primaryContentConfiguration.mediaSelections = [mediaSelection]
+            let fetched = await segments
+            await startHLS(youtubeId, from: AVURLAsset(url: master, options: Self.assetOptions)) { record in
+                record.linkExpires = VideoDownloadRecord.expiry(of: master)
+                record.segments = fetched
             }
-            configuration.primaryContentConfiguration.variantQualifiers = [
-                AVAssetVariantQualifier(predicate: Self.variantPredicate)
-            ]
-            let task = assetSession.makeAssetDownloadTask(downloadConfiguration: configuration)
-            task.taskDescription = youtubeId
-            record.state = .downloading
-            record.kind = .hls
-            record.segments = await segments
-            update(record)
-            task.resume()
-            Log.player.info("video download started (HLS): \(youtubeId)")
             return
         }
 
@@ -248,7 +230,60 @@ public final class VideoDownloadManager {
         #endif
     }
 
+    /// Carries on with the partial package: the system fetches only the segments it lacks, with the link it has.
+    private func resume(_ youtubeId: String, after pause: Double) {
+        #if os(iOS)
+        resolveTasks[youtubeId]?.cancel()
+        resolveTasks[youtubeId] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(pause))
+            guard !Task.isCancelled, let self, let path = records[youtubeId]?.partialPath else { return }
+            let asset = AVURLAsset(url: VideoDownloadStore.absoluteUrl(path), options: Self.assetOptions)
+            do {
+                // without the tracks, the rest would be saved in the device's language
+                _ = try await asset.loadMediaSelectionGroup(for: .audible)
+            } catch {
+                guard !Task.isCancelled else { return }
+                handleHLSFailure(youtubeId, VideoDownloadFailure(error))
+                return
+            }
+            await startHLS(youtubeId, from: asset)
+        }
+        #endif
+    }
+
     #if os(iOS)
+    private static let assetOptions: [String: Any] = [
+        "AVURLAssetHTTPHeaderFieldsKey": [
+            "User-Agent": InnerTubeClients.VisionOS.userAgent,
+            "Origin": "https://www.youtube.com",
+            "Referer": "https://www.youtube.com/"
+        ]
+    ]
+
+    private func startHLS(
+        _ youtubeId: String,
+        from asset: AVURLAsset,
+        prepare: (inout VideoDownloadRecord) -> Void = { _ in }
+    ) async {
+        let mediaSelection = await OriginalAudio.mediaSelection(for: asset)
+        guard !Task.isCancelled, var record = records[youtubeId] else { return }
+        let configuration = AVAssetDownloadConfiguration(asset: asset, title: record.title)
+        if let mediaSelection {
+            configuration.primaryContentConfiguration.mediaSelections = [mediaSelection]
+        }
+        configuration.primaryContentConfiguration.variantQualifiers = [
+            AVAssetVariantQualifier(predicate: Self.variantPredicate)
+        ]
+        let task = assetSession.makeAssetDownloadTask(downloadConfiguration: configuration)
+        task.taskDescription = youtubeId
+        prepare(&record)
+        record.state = .downloading
+        record.kind = .hls
+        update(record)
+        task.resume()
+        Log.player.info("video download started (HLS): \(youtubeId), resume \(record.resumes ?? 0)")
+    }
+
     /// H.264 variants up to 1080p: the VP9 ones above would fail to play, as they do on the TV.
     nonisolated private static var variantPredicate: NSPredicate {
         let h264 = NSPredicate(
@@ -327,8 +362,9 @@ public final class VideoDownloadManager {
         }
         let failure = error.map { VideoDownloadFailure($0) } ?? .notSaved
         if failure == .cancelled {
-            if record.state == .downloading {
-                fail(youtubeId, message: failure.message)
+            // already failed: reported late after a relaunch, and the package is still to be removed
+            if record.state == .downloading || record.state == .failed {
+                fail(youtubeId, message: record.errorMessage ?? failure.message)
             }
             return
         }
@@ -341,6 +377,44 @@ public final class VideoDownloadManager {
             failFallback(youtubeId, failure)
         }
     }
+
+    #if os(iOS)
+    /// Noted as soon as it's known, so the package can be found again after the app was killed.
+    fileprivate func didLocatePackage(_ youtubeId: String, at url: URL) {
+        guard var record = records[youtubeId], record.state == .downloading, record.kind == .hls else { return }
+        let path = VideoDownloadStore.relativePath(of: url)
+        guard record.partialPath != path else { return }
+        record.partialPath = path
+        update(record)
+    }
+
+    /// - Parameter package: where the system wrote it, `nil` if it didn't say again after a relaunch.
+    fileprivate func didFinishHLS(_ youtubeId: String, package: URL?, error: Error?) {
+        let reported = package.map(VideoDownloadStore.relativePath)
+        guard var record = records[youtubeId],
+              error == nil || record.state == .downloading || record.state == .failed else {
+            // deleted while running, or a cancelled task of a download that was started again since
+            if reported != records[youtubeId]?.partialPath {
+                VideoDownloadStore.removePartial(reported)
+            }
+            return
+        }
+        if let reported, reported != record.partialPath {
+            VideoDownloadStore.removePartial(record.partialPath)
+            record.partialPath = reported
+        }
+        guard error == nil, let path = record.partialPath,
+              let stored = VideoDownloadStore.movePackage(VideoDownloadStore.absoluteUrl(path), youtubeId: youtubeId)
+        else {
+            update(record)
+            didFinish(youtubeId, storedAt: nil, error: error)
+            return
+        }
+        record.resetRecovery()
+        update(record)
+        didFinish(youtubeId, storedAt: stored, error: nil)
+    }
+    #endif
 
     fileprivate func didFinishBackgroundEvents(_ identifier: String?) {
         guard let identifier else { return }
@@ -361,12 +435,14 @@ public final class VideoDownloadManager {
 
     // MARK: - Failures
 
-    /// Resolving or downloading HLS failed: a fresh link, the 360p file, or giving up.
+    /// Resolving or downloading HLS failed: resume, a fresh link, the 360p file, or giving up.
     private func handleHLSFailure(_ youtubeId: String, _ failure: VideoDownloadFailure) {
         guard var record = records[youtubeId] else { return }
-        let retries = record.hlsRetries ?? 0
-        let step = failure.step(afterRetries: retries)
-        Log.player.info("video download: HLS failed for \(youtubeId) after \(retries) retries: \(failure.message) → \(String(describing: step))")
+        let saved = record.partialPath.map { VideoDownloadStore.savedSegments(in: VideoDownloadStore.absoluteUrl($0)) }
+        let step = record.nextStep(after: failure, savedSegments: saved ?? 0)
+        Log.player.info("""
+        video download: HLS failed for \(youtubeId) with \(saved ?? 0) segments saved: \(failure.message) → \(String(describing: step))
+        """)
         if step == .giveUp {
             fail(youtubeId, message: failure.finalMessage(first: record.firstError, duringFallback: false))
             return
@@ -375,8 +451,14 @@ public final class VideoDownloadManager {
         record.firstError = record.firstError ?? failure.message
         record.errorMessage = nil
         record.state = .resolving
+        if case .resume(let pause) = step {
+            update(record)
+            resume(youtubeId, after: pause)
+            return
+        }
+        VideoDownloadStore.removePartial(record.partialPath)
+        record.partialPath = nil
         if case .retryHLS(let pause) = step {
-            record.hlsRetries = retries + 1
             update(record)
             start(youtubeId, after: pause)
         } else {
@@ -396,6 +478,8 @@ public final class VideoDownloadManager {
         guard var record = records[youtubeId] else { return }
         Log.player.error("video download failed: \(youtubeId): \(message)")
         progress[youtubeId] = nil
+        VideoDownloadStore.removePartial(record.partialPath)
+        record.partialPath = nil
         record.state = .failed
         record.errorMessage = message
         update(record)
@@ -419,14 +503,17 @@ public final class VideoDownloadManager {
         #endif
     }
 
-    /// After a relaunch: downloads the system kept running report back through the delegate; the rest were lost
-    /// with the app (resolving, or killed by the user) and can be retried.
+    /// After a relaunch: downloads the system kept running report back through the delegate, and one that was waiting
+    /// to be resumed is. The rest were lost with the app (resolving, or killed by the user) and can be retried.
     private func restore() async {
         #if os(iOS)
         guard !didRestore else { return }
         didRestore = true
-        let pending = records.values.filter { $0.state == .resolving || $0.state == .downloading }
-        guard !pending.isEmpty else { return }
+        guard !unfinished.isEmpty else {
+            await removeUnreferencedPackages()
+            return
+        }
+        let pending = unfinished
         var running = Set<String>()
         for task in await assetSession.allTasks {
             if let id = task.taskDescription { running.insert(id) }
@@ -434,16 +521,42 @@ public final class VideoDownloadManager {
         for task in await fileSession.allTasks {
             if let id = task.taskDescription { running.insert(id) }
         }
+        // what ended while the app was away is reported about now, and failing it first would delete its package
+        try? await Task.sleep(for: .seconds(2))
         for record in pending where !running.contains(record.youtubeId) && resolveTasks[record.youtubeId] == nil {
+            guard let current = records[record.youtubeId], current.state == record.state else { continue }
             // finished while the app was away, and the record wasn't updated in time
-            if let path = record.relativePath,
+            if let path = current.relativePath,
                FileManager.default.fileExists(atPath: VideoDownloadStore.absoluteUrl(path).path) {
                 continue
             }
-            fail(record.youtubeId, message: record.firstError ?? String(localized: "Download interrupted"))
+            if current.state == .resolving, current.partialPath != nil {
+                resume(current.youtubeId, after: 0)
+                continue
+            }
+            fail(current.youtubeId, message: current.firstError ?? String(localized: "Download interrupted"))
         }
         #endif
     }
+
+    private var unfinished: [VideoDownloadRecord] {
+        records.values.filter { $0.state == .resolving || $0.state == .downloading }
+    }
+
+    #if os(iOS)
+    /// Packages left behind by a crash, or by a delete the system hadn't caught up with. Only while nothing is
+    /// downloading, since a package just started isn't in its record yet.
+    private func removeUnreferencedPackages() async {
+        guard VideoDownloadStore.loadRecords(in: VideoDownloadStore.directory).complete,
+              !VideoDownloadStore.unreferencedPackages(records: records.values).isEmpty,
+              await assetSession.allTasks.isEmpty,
+              unfinished.isEmpty else { return }
+        for package in VideoDownloadStore.unreferencedPackages(records: records.values) {
+            Log.player.info("video download: removing leftover \(package.lastPathComponent)")
+            try? FileManager.default.removeItem(at: package)
+        }
+    }
+    #endif
 }
 
 // MARK: - SponsorBlock
@@ -500,6 +613,14 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
     private let fileFailures = Mutex<[String: VideoDownloadFailure]>([:])
 
     // HLS
+
+    func urlSession(_ session: URLSession, assetDownloadTask: AVAssetDownloadTask, willDownloadTo location: URL) {
+        guard let youtubeId = assetDownloadTask.taskDescription else { return }
+        packageLocations.withLock { $0[youtubeId] = location }
+        Task { @MainActor in
+            VideoDownloadManager.shared.didLocatePackage(youtubeId, at: location)
+        }
+    }
 
     func urlSession(
         _ session: URLSession,
@@ -571,18 +692,18 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let youtubeId = task.taskDescription else { return }
+        if task is AVAssetDownloadTask {
+            let package = packageLocations.withLock { $0.removeValue(forKey: youtubeId) }
+            Task { @MainActor in
+                VideoDownloadManager.shared.didFinishHLS(youtubeId, package: package, error: error)
+            }
+            return
+        }
         var stored: URL?
         let fileFailure = fileFailures.withLock { $0.removeValue(forKey: youtubeId) }
-        if task is AVAssetDownloadTask {
-            let location = packageLocations.withLock { $0.removeValue(forKey: youtubeId) }
-            if error == nil, let location {
-                stored = Self.movePackage(location, youtubeId: youtubeId)
-            } else if let location {
-                try? FileManager.default.removeItem(at: location)
-            }
-        } else if error == nil, fileFailure == nil, task.response?.isSuccessfulHttp != false,
-                  let file = VideoDownloadStore.muxedFileUrl(youtubeId),
-                  FileManager.default.fileExists(atPath: file.path) {
+        if error == nil, fileFailure == nil, task.response?.isSuccessfulHttp != false,
+           let file = VideoDownloadStore.muxedFileUrl(youtubeId),
+           FileManager.default.fileExists(atPath: file.path) {
             stored = file
         }
         let failure: Error? = stored == nil ? (error ?? fileFailure ?? VideoDownloadFailure.notSaved) : nil
@@ -595,20 +716,6 @@ private final class VideoDownloadDelegate: NSObject, AVAssetDownloadDelegate, UR
         let identifier = session.configuration.identifier
         Task { @MainActor in
             VideoDownloadManager.shared.didFinishBackgroundEvents(identifier)
-        }
-    }
-
-    /// Into the downloads folder; left where the system put it when that fails, which still plays.
-    private static func movePackage(_ location: URL, youtubeId: String) -> URL? {
-        guard FileManager.default.fileExists(atPath: location.path) else { return nil }
-        guard let destination = VideoDownloadStore.packageUrl(youtubeId) else { return location }
-        try? FileManager.default.removeItem(at: destination)
-        do {
-            try FileManager.default.moveItem(at: location, to: destination)
-            return destination
-        } catch {
-            Log.player.error("video download: package not moved: \(error.localizedDescription)")
-            return location
         }
     }
 }
