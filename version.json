@@ -17,10 +17,10 @@
   },
   "tvos": {
     "appStoreId": "6850029648",
-    "build": 9,
+    "build": 10,
     "message": null,
-    "minimumBuild": 9,
-    "published": "2026-12-30T05:12:32Z",
+    "minimumBuild": 10,
+    "published": "2027-01-02T14:43:54Z",
     "version": "1.2.3"
   }
 }
