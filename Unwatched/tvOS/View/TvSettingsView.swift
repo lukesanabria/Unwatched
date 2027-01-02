@@ -13,6 +13,8 @@ struct TvSettingsView: View {
     @Environment(TvLibraryOpener.self) private var library: TvLibraryOpener?
     @State var playbackSpeed = CloudKeyValueStore.defaultPlaybackSpeed
 
+    @State private var showSyncDetails = false
+
     private let speeds = SpeedHelper.selectable
 
     var body: some View {
@@ -32,24 +34,17 @@ struct TvSettingsView: View {
                     Toggle("icloudSyncSetting", isOn: $enableIcloudSync)
                 }
                 if enableIcloudSync {
-                    VStack(spacing: 40) {
-                        Section {
-                            VStack(spacing: 20) {
-                                HStack {
-                                    Text("icloudSync")
-                                    Spacer()
-                                    SyncStatusLabel()
-                                }
-                                SyncCountsView()
-                                    .syncProblem()
-                            }
-                        } footer: {
-                            Text("syncCountsFooter")
-                                .multilineTextAlignment(.center)
+                    VStack(spacing: 20) {
+                        HStack {
+                            Text("icloudSync")
+                            Spacer()
+                            SyncStatusLabel()
+                        }
+                        .syncProblem()
+                        Button("debug") {
+                            showSyncDetails = true
                         }
                     }
-                    // Lets focus, and with it scrolling, reach this section
-                    .focusable()
                 }
                 Section {
                     AppUpdateSettingsRow()
@@ -57,6 +52,9 @@ struct TvSettingsView: View {
             }
             .frame(maxWidth: 800)
             .frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $showSyncDetails) {
+            SyncDetailsView()
         }
         .onReceive(CloudKeyValueStore.defaultPlaybackSpeedChanges) { playbackSpeed = $0 }
     }

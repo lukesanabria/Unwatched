@@ -13,7 +13,9 @@ import UnwatchedShared
     }()
 
     @MainActor
-    var isPlaying: Bool = false
+    var isPlaying: Bool = false {
+        didSet { Self.trackedSpeed = nil }
+    }
 
     @MainActor
     var currentTime: Double?
@@ -44,7 +46,6 @@ import UnwatchedShared
     var availableVideoQualities: [(height: Int, label: String)] = []
     var selectedVideoQuality: Int = 0
     var embeddingDisabled: Bool = false
-    var airplayHD: Bool = false
     var pipEnabled: Bool = false
     var canPlayPip: Bool = false
     var isRepeating: Bool = false
@@ -53,6 +54,7 @@ import UnwatchedShared
     /// The fastest the current stream can play; nil when it has no limit.
     var speedCap: Double?
     var tallFullscreenOverlay: Bool = false
+    private var portraitFullscreenIncludesWide = false
     var unstarted: Bool = true
     var transitionCovered: Bool = false
     var isLoading: Date? = Date()
@@ -137,6 +139,7 @@ import UnwatchedShared
     @MainActor
     var video: Video? {
         didSet {
+            Self.trackedSpeed = nil
             // set outside `handleNewVideoSet`: that one returns early for a re-set of the same video, which is how
             // the restored episode arrives at launch
             PodcastDownloadManager.shared.playingYoutubeId = video?.youtubeId
@@ -202,6 +205,7 @@ import UnwatchedShared
             Log.player.info("Existing video set")
             return
         }
+        if video == nil { backend.stop() }
         resetVideoIndependentValues()
         applyRemotePosition(seek: false)
         signalMediaType()
@@ -239,10 +243,9 @@ import UnwatchedShared
         videoAspectRatio <= Const.consideredTallAspectRatio
     }
 
-    /// `tallFullscreenOverlay` is the toggle intent; it only applies while the playing video is portrait.
     @MainActor
     var tallFullscreenActive: Bool {
-        tallFullscreenOverlay && isTallAspectRatio
+        tallFullscreenOverlay && (isTallAspectRatio || (portraitFullscreenIncludesWide && canZoomWideVideoInPortrait))
     }
 
     /// The player doesn't size itself to a video: the sheet goes to the mini player rather than resting under it, and
@@ -349,6 +352,9 @@ import UnwatchedShared
         // before the swap: otherwise the outgoing page plays on unheard until it's torn down
         backend.stop()
         handleHotSwap()
+        if PlayerSwitchManager.shared.activeType.playsNatively, !plays3D {
+            AVPlayerViewModel.shared.reload()
+        }
         PlayerManager.reloadPlayer()
     }
 
@@ -383,14 +389,14 @@ import UnwatchedShared
             Log.player.warning("Ignoring unusable aspect ratio: \(aspectRatio)")
             return
         }
-        guard let video,
-              let subscription = video.settingsSubscription else {
-            Log.player.info("No video/subscription to set aspect ratio for")
+        guard let video else {
+            Log.player.info("No video to set aspect ratio for")
             return
         }
+        let subscription = video.settingsSubscription
 
         let isTallAspectRatio = (aspectRatio - Const.aspectRatioTolerance) < Const.consideredTallAspectRatio
-        if let duration = video.duration {
+        if subscription != nil, let duration = video.duration {
             let isShortVideo = duration <= Const.maxYtShortsDuration
             let isShort = isShortVideo && isTallAspectRatio
             if video.isYtShort != isShort {
@@ -400,25 +406,19 @@ import UnwatchedShared
 
         // The same video reports its ratio over and over: every HLS variant switch does, and resizing the player
         // (swiping the sheet up) makes AVFoundation pick another variant.
-        guard !aspectRatio.isNearlySameAspectRatio(as: videoAspectRatio) else { return }
-        Log.player.info("handleAspectRatio \(aspectRatio)")
-
+        let shapeChanged = !aspectRatio.isNearlySameAspectRatio(as: videoAspectRatio)
         let cleanedAspectRatio = aspectRatio.cleanedAspectRatio
 
         withAnimation {
-            if !isTallAspectRatio {
-                if subscription.customAspectRatio == nil
-                    && cleanedAspectRatio == Const.defaultVideoAspectRatio {
-                    return
-                }
-
-                if subscription.customAspectRatio != cleanedAspectRatio {
-                    subscription.customAspectRatio = cleanedAspectRatio
-                }
+            if !isTallAspectRatio, let subscription,
+               !cleanedAspectRatio.isNearlySameAspectRatio(
+                as: subscription.customAspectRatio ?? Const.defaultVideoAspectRatio
+               ) {
+                subscription.customAspectRatio = cleanedAspectRatio
             }
 
-            // video might be different than subscription aspect ratio → use custom one only for this video
-            if aspectRatio != subscription.customAspectRatio {
+            if shapeChanged {
+                Log.player.info("handleAspectRatio \(aspectRatio)")
                 self.aspectRatio = aspectRatio
             }
         }
@@ -547,10 +547,26 @@ extension PlayerManager {
         }
     }
 
-    /// Sets the toggle intent for portrait fullscreen (see `tallFullscreenActive`).
+    @MainActor
+    var canZoomWideVideoInPortrait: Bool {
+        canZoomWideVideoInPortrait(using: PlayerSwitchManager.shared.activeType)
+    }
+
+    @MainActor
+    func canZoomWideVideoInPortrait(using type: PlayerTypeSetting) -> Bool {
+        guard Device.isIphone, Device.supportsFullscreenControls,
+              video != nil, !isAudioOnly, !isTallAspectRatio else { return false }
+        switch type {
+        case .native: return true
+        case .youtubeEmbedded, .youtubeEmbeddedMinimal, .youtubeCustomUI: return !embeddingDisabled
+        case .audio: return false
+        }
+    }
+
     @MainActor
     func setTallFullscreen(_ value: Bool) {
         withAnimation {
+            portraitFullscreenIncludesWide = value && canZoomWideVideoInPortrait
             tallFullscreenOverlay = value
         }
     }

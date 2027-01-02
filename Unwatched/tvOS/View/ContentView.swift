@@ -10,6 +10,7 @@ import UnwatchedShared
 struct ContentView: View {
     @State var imageManager = ImageCacheManager()
     @State var progress = SyncProgress()
+    @Environment(SyncManager.self) private var syncer
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
 
@@ -41,6 +42,16 @@ struct ContentView: View {
         }
         // Full-screen "update WuTube" screen when a newer TestFlight build is out
         .appUpdateCover()
+        .onChange(of: isFirstSyncDone) { _, isDone in
+            guard isDone else { return }
+            UserDefaults.standard.set(true, forKey: Const.syncTotalsCaughtUp)
+        }
+    }
+
+    private var isFirstSyncDone: Bool {
+        guard !SyncTotals.installHasCaughtUp, progress.counts.total > 0 else { return false }
+        if let totals = SyncTotals.published, !progress.hasCaughtUp(with: totals) { return false }
+        return !progress.isImporting(isSyncing: syncer.isSyncing)
     }
 }
 

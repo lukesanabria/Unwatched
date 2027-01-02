@@ -9,6 +9,8 @@ extension AVPlayerViewModel {
         if appLifecycleTasks.isEmpty {
             appLifecycleTasks = [observe(NetworkCost.pathChanged) { $0.handleNetworkCostChange() }]
             #if os(iOS)
+            // the route can turn into AirPlay after external playback has started
+            appLifecycleTasks.append(observe(AVAudioSession.routeChangeNotification) { $0.reloadForAirPlay() })
             appLifecycleTasks += [
                 (UIApplication.didEnterBackgroundNotification, true),
                 (UIApplication.willEnterForegroundNotification, false),

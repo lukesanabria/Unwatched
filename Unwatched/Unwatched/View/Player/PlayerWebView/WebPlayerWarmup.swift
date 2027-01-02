@@ -35,7 +35,7 @@ final class WebPlayerWarmup: NSObject {
     /// The one-shot state the page reports as it starts; everything else the live player works out.
     static let replayTopics: Set<String> = ["duration", "aspectRatio", "videoData", "transcriptUrl", "pip", "captions"]
 
-    /// How long the page gets to start playing before adoption settles for a play click instead.
+    /// How long the page gets to start playing before adoption starts it instead.
     private static let startTimeout: Double = 3
     private static let seekLead: Double = 0.4
     private static let bufferedSeekLead: Double = 0.15
@@ -49,7 +49,6 @@ final class WebPlayerWarmup: NSObject {
     /// Which page the warmed view actually loaded. A page warmed as the embed can't stand in
     /// for the full-website fallback (or the reverse): they're different URLs.
     @MainActor private var warmedType: PlayerType?
-    @MainActor private var warmedAirplayHD = false
     @MainActor private var failed = false
     /// A page that finishes loading after `warmUp` returned is too late to be waited for.
     @MainActor private var finished = false
@@ -64,7 +63,7 @@ final class WebPlayerWarmup: NSObject {
         cancel()
         let player = PlayerManager.shared
         let uiMode = PlayerWebView.UIMode.forSetting(setting, embeddingDisabled: player.embeddingDisabled)
-        let webView = PlayerWebView.buildWebView(airplayHD: player.airplayHD)
+        let webView = PlayerWebView.buildWebView()
         webView.frame = CGRect(origin: .zero, size: Self.warmupSize)
         hideBehindKeyWindow(webView)
         webView.navigationDelegate = self
@@ -78,7 +77,6 @@ final class WebPlayerWarmup: NSObject {
 
         let type = setting.webPlayerType(embeddingDisabled: player.embeddingDisabled)
         warmedType = type
-        warmedAirplayHD = player.airplayHD
 
         guard PlayerWebView.loadPlayer(
             webView: webView,
@@ -106,7 +104,7 @@ final class WebPlayerWarmup: NSObject {
     }
 
     /// Starts the page muted, so the switch hands over to a player that is already running: the
-    /// outgoing player stays audible until the swap, and unmuting is free where a play click costs
+    /// outgoing player stays audible until the swap, and unmuting is free where a start costs
     /// however long YouTube takes to start. Returns whether it took.
     @MainActor
     private func startSilently(_ webView: WKWebView) async -> Bool {
@@ -168,7 +166,7 @@ final class WebPlayerWarmup: NSObject {
     }
 
     /// Waits for the page to have loaded *and* built its media element — the point where taking
-    /// over costs no more than a normal play click.
+    /// over costs no more than a normal start.
     ///
     /// Deliberately doesn't wait for buffered media: a cued embed that was never played keeps its
     /// `<video>` at `readyState` 0 and fires neither `loadedmetadata` nor `canplay`.
@@ -228,12 +226,17 @@ final class WebPlayerWarmup: NSObject {
     /// Hands the warmed page to `PlayerWebView`, which takes over its delegates from here.
     @MainActor
     func takeWebView(for videoId: String?, type: PlayerType) -> Warmed? {
-        guard let warmed, let videoId, videoId == self.videoId, type == warmedType,
-              PlayerManager.shared.airplayHD == warmedAirplayHD else {
+        guard let warmed, let videoId, videoId == self.videoId, type == warmedType else {
             // a warmed page is playing by now, and nothing else will come to adopt it
             cancel()
             return nil
         }
+        #if os(iOS)
+        guard PlayerWebView.isPreparedForAirPlay(warmed.webView) == AirPlayRoute.isActive else {
+            cancel()
+            return nil
+        }
+        #endif
         Log.player.info("webWarmup: adopting warmed page")
         detachHandlers(from: warmed.webView)
         setHidden(warmed.webView, false)

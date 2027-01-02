@@ -15,11 +15,12 @@ struct PlaybackSettingsView: View {
     @AppStorage(Const.playVideoFullscreen) var playVideoFullscreen: Bool = false
     @AppStorage(Const.returnToQueue) var returnToQueue: Bool = true
     @AppStorage(Const.rotateOnPlay) var rotateOnPlay: Bool = false
-    @AppStorage(Const.autoAirplayHD) var autoAirplayHD: Bool = false
     @AppStorage(Const.originalAudio) var originalAudio: Bool = true
     @AppStorage(Const.playerType) var playerType: PlayerTypeSetting = .youtubeEmbedded
     @AppStorage(Const.preferPlayerType) var preferPlayerType: Bool = false
     @AppStorage(Const.nativePlayerFallback) var nativePlayerFallback: Bool = true
+    @AppStorage(Const.pipAutoEnable) var pipAutoEnable: Bool = true
+    @AppStorage(Const.backgroundPlayback) var backgroundPlayback: Bool = true
     @AppStorage(Const.nativeQualityWifi) var nativeQualityWifi: Int = 0
     @AppStorage(Const.nativeQualityCellular) var nativeQualityCellular: Int = 0
     @Environment(PlayerManager.self) var player
@@ -58,6 +59,19 @@ struct PlaybackSettingsView: View {
                 }
                 .onChange(of: nativePlayerFallback) {
                     MediaSuggestionService.refreshSuggestions()
+                }
+                #endif
+
+                #if os(iOS) || os(visionOS)
+                MySection("backgroundPlaybackSettings", footer: "pipAutoEnableHelper") {
+                    Toggle(isOn: $pipAutoEnable) {
+                        Text("pipAutoEnable")
+                    }
+                    #if os(iOS)
+                    Toggle(isOn: $backgroundPlayback) {
+                        Text("continueAudio")
+                    }
+                    #endif
                 }
                 #endif
 
@@ -148,15 +162,6 @@ struct PlaybackSettingsView: View {
                 SwipeGestureSettings()
 
                 TemporaryPlaybackSpeedSettings()
-
-                #if os(iOS)
-                MySection(footer: "autoAirplayHDHelper") {
-                    Toggle(isOn: $autoAirplayHD) {
-                        Text("autoAirplayHD")
-                    }
-                    .disabled(playerType.playsNatively && !player.nativeFallbackActive)
-                }
-                #endif
             }
             .myNavigationTitle("playback")
         }

@@ -92,7 +92,7 @@ showing the video reloads an item with no `presentationSize` yet. YouTube's mast
 rates above 2× freeze and end early: `startAtCurrentSpeed` caps the rate at 2 (`PlayerManager.speedCap`). That variant must repeat the others' `SUBTITLES`
 and `CLOSED-CAPTIONS`, or AVFoundation rejects the master (-12642). An AirPlay receiver can't load
 the custom scheme: `HLSAsset.make` skips the rewrite while AirPlaying, and starting AirPlay reloads
-the item (`handleExternalPlaybackChange`). Code needing the real URL uses `HLSMasterLoader.streamURL`.
+the item (`reloadForAirPlay`). Code needing the real URL uses `HLSMasterLoader.streamURL`.
 YouTube's masters flag no audio track as default, so AVPlayer picks the dub in the device's language.
 `OriginalAudio` (UnwatchedShared) finds the track labelled "original"; tvOS, this player and downloads use it.
 
@@ -113,8 +113,8 @@ YouTube's masters flag no audio track as default, so AVPlayer picks the dub in t
    a playable stream for any video probed.
 
 Supporting pieces, all in `+Loading.swift`:
-- **`attemptItem`** — replaces the item and awaits its first terminal status (18s
-  timeout); equivalent of upstream's `attemptURL`.
+- **`attemptItem`** — replaces the item and awaits its first terminal status (8s
+  until two attempts of a load timed out, then 18s); equivalent of upstream's `attemptURL`.
 - Each fetch wrapped in **`retryWithBackoff`** (transient `URLError` survival).
 - **`APIError.ipBlocked`** from iOS/Android short-circuits the whole loop.
   **`APIError.ageRestricted`** (see `verdict(_:)`) is recorded but does *not* cancel the group —

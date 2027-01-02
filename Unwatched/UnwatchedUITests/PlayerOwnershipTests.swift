@@ -74,6 +74,20 @@ final class WebPlayerBackendOwnershipTests: XCTestCase {
         XCTAssertNil(backend.webView)
     }
 
+    func testPortraitCropUsesAppControlsAndRestoresYouTubeVariant() {
+        let layout = FullscreenVideoLayout()
+        for type in [PlayerTypeSetting.youtubeEmbedded, .youtubeEmbeddedMinimal, .youtubeCustomUI] {
+            layout.fillMode = .portraitFullscreen
+            let controls = layout.webControls(for: type)
+            XCTAssertEqual(controls, .youtubeCustomUI)
+            XCTAssertTrue(PlayerWebView.UIMode.forSetting(controls, embeddingDisabled: false).blockOverlay)
+            layout.fillMode = .landscapeFullscreen
+            XCTAssertEqual(layout.webControls(for: type), type)
+            layout.fillMode = nil
+            XCTAssertEqual(layout.webControls(for: type), type)
+        }
+    }
+
     private func makePlayerWebView() -> PlayerWebView {
         PlayerWebView(
             overlayVM: .constant(OverlayFullscreenVM.shared),
@@ -133,6 +147,14 @@ final class NativePlayerOwnershipTests: XCTestCase {
         viewModel.cleanup()
 
         XCTAssertNil(viewModel.loadedVideoId)
+    }
+
+    func testAReloadLetsGoOfTheLoadedVideoWhileAViewIsLive() {
+        let viewModel = playingEpisode(owners: live, phantom)
+
+        viewModel.reload()
+
+        XCTAssertNotEqual(viewModel.loadedVideoId, "pod-episode")
     }
 
     private func playingEpisode(owners: UUID...) -> AVPlayerViewModel {

@@ -16,6 +16,7 @@ typealias PlatformViewRepresentable = NSViewRepresentable
 
 struct PlayerWebView: PlatformViewRepresentable {
     @Environment(PlayerManager.self) var player
+    @Environment(FullscreenVideoLayout.self) private var videoLayout: FullscreenVideoLayout?
     @Environment(AppNotificationVM.self) var appNotificationVM
 
     @Binding var overlayVM: OverlayFullscreenVM
@@ -37,7 +38,8 @@ struct PlayerWebView: PlatformViewRepresentable {
     }
 
     var uiMode: UIMode {
-        UIMode.forSetting(playerTypeSetting, embeddingDisabled: player.embeddingDisabled)
+        let controls = videoLayout?.webControls(for: playerTypeSetting) ?? playerTypeSetting
+        return UIMode.forSetting(controls, embeddingDisabled: player.embeddingDisabled)
     }
 
     func makeView(_ coordinator: PlayerWebViewCoordinator) -> WKWebView {
@@ -45,7 +47,7 @@ struct PlayerWebView: PlatformViewRepresentable {
             return adopt(warmed, coordinator)
         }
 
-        let webView = PlayerWebView.buildWebView(airplayHD: player.airplayHD)
+        let webView = PlayerWebView.buildWebView()
         backend.resetAppliedState()
         backend.webView = webView
 
@@ -58,7 +60,7 @@ struct PlayerWebView: PlatformViewRepresentable {
     }
 
     @MainActor
-    static func buildWebView(airplayHD: Bool) -> WKWebView {
+    static func buildWebView() -> WKWebView {
         let webViewConfig = WKWebViewConfiguration()
         webViewConfig.preferences.isTextInteractionEnabled = false
         webViewConfig.mediaTypesRequiringUserActionForPlayback = [.all]
@@ -69,14 +71,12 @@ struct PlayerWebView: PlatformViewRepresentable {
 
         // runs before YouTube's own scripts, so it can override how the page perceives
         // its own visibility before anything reads/listens to it
-        if Const.backgroundPlayback.bool ?? true {
-            let visibilityScript = WKUserScript(
-                source: PlayerWebView.blockVisibilityChangeScript(),
-                injectionTime: .atDocumentStart,
-                forMainFrameOnly: true
-            )
-            webViewConfig.userContentController.addUserScript(visibilityScript)
-        }
+        let visibilityScript = WKUserScript(
+            source: PlayerWebView.blockVisibilityChangeScript(),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        webViewConfig.userContentController.addUserScript(visibilityScript)
         #endif
 
         let webView = WKWebView(frame: .zero, configuration: webViewConfig)
@@ -95,16 +95,12 @@ struct PlayerWebView: PlatformViewRepresentable {
         #endif
 
         #if os(iOS)
-        let userAgent = webView.value(forKey: "userAgent") as? String
-        if airplayHD {
-            let newAgent = customAirPlayCompatibilityUserAgent(userAgent)
-            webView.customUserAgent = newAgent
-        } else if Device.requiresFullscreenWebWorkaround {
-            if let userAgent {
-                // workaround: fix "fullscreen" button being blocked on the iPad
-                let modifiedUserAgent = userAgent.replacing("iPad", with: "iPhone")
-                webView.customUserAgent = modifiedUserAgent
-            }
+        if AirPlayRoute.isActive {
+            prepareForAirPlay(webView)
+        } else if Device.requiresFullscreenWebWorkaround,
+                  let userAgent = webView.value(forKey: "userAgent") as? String {
+            // workaround: fix "fullscreen" button being blocked on the iPad
+            webView.customUserAgent = userAgent.replacing("iPad", with: "iPhone")
         }
         #endif
 
@@ -176,13 +172,48 @@ struct PlayerWebView: PlatformViewRepresentable {
 
     @MainActor
     static func evaluateIsStalled(_ view: WKWebView) async -> Bool {
+        // a stuck HLS stream still has metadata
+        await evaluateBool(view, """
+            (() => {
+                const v = document.querySelector('video');
+                if (!v || v.paused) { return false; }
+                const isStuckHLS = v.readyState === 1 && v.currentTime === 0 && !v.currentSrc.startsWith('blob:');
+                return v.readyState === 0 || isStuckHLS;
+            })()
+            """)
+    }
+
+    @MainActor
+    static func evaluateHasPlayed(_ view: WKWebView) async -> Bool {
+        await evaluateBool(view, """
+            (() => {
+                const v = document.querySelector('video');
+                return !!v && v.readyState > 0 && v.played.length > 0;
+            })()
+            """)
+    }
+
+    @MainActor
+    static func evaluateIsPausedWithMedia(_ view: WKWebView) async -> Bool {
         await evaluateBool(
             view,
-            "(() => { const v = document.querySelector('video'); return !!v && !v.paused && v.readyState === 0; })()"
+            "(() => { const v = document.querySelector('video'); return !!v && v.paused && v.readyState >= 3; })()"
         )
     }
 
-    /// Whether the page's player is sitting at its poster, which is where a play click has something to hit.
+    /// nil while the video is buffering
+    @MainActor
+    static func evaluateUnbufferedPosition(_ view: WKWebView) async -> Double? {
+        let result = try? await view.evaluateJavaScript("""
+            (() => {
+                const v = document.querySelector('video');
+                return v && !v.ended && (v.paused || v.readyState >= 3) ? v.currentTime : -1;
+            })()
+            """)
+        guard let time = result as? Double, time >= 0 else { return nil }
+        return time
+    }
+
     @MainActor
     static func evaluateIsUnstartedMode(_ view: WKWebView) async -> Bool {
         await evaluateBool(
@@ -191,10 +222,6 @@ struct PlayerWebView: PlatformViewRepresentable {
         )
     }
 
-    /// Whether the page's own player has taken a start and is loading its stream. Nothing plays yet, but the
-    /// poster the click hit is gone, so clicking again reaches the player itself and toggles the start back off.
-    /// The player picks up `buffering-mode`/`playing-mode` within ~50ms of a click that took, well before
-    /// `unstarted-mode` clears. False for a page that can't be read, which keeps the retry clicking.
     @MainActor
     static func evaluateStartTook(_ view: WKWebView) async -> Bool {
         await evaluateBool(view, """
@@ -240,35 +267,6 @@ struct PlayerWebView: PlatformViewRepresentable {
 
     func makeCoordinator() -> PlayerWebViewCoordinator {
         PlayerWebViewCoordinator(self)
-    }
-
-    static func customAirPlayCompatibilityUserAgent(_ userAgent: String?) -> String {
-        // user agent:
-        // Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1
-        // ---
-        // user agent request desktop:
-        // Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15
-
-        var osVersion = "18_3"
-        var webKitVersion = "605.1.15"
-
-        if let userAgent = userAgent {
-            if let range = userAgent.range(of: "AppleWebKit/") {
-                let webKitVersionStart = userAgent[range.upperBound...]
-                if let endRange = webKitVersionStart.range(of: " ") {
-                    webKitVersion = String(webKitVersionStart[..<endRange.lowerBound])
-                }
-            }
-            if let range = userAgent.range(of: "OS ") {
-                let osVersionStart = userAgent[range.upperBound...]
-                if let endRange = osVersionStart.range(of: " ") {
-                    osVersion = String(osVersionStart[..<endRange.lowerBound])
-                }
-            }
-        }
-
-        // swiftlint:disable:next line_length
-        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/\(webKitVersion) (KHTML, like Gecko) Version/\(osVersion.replacing("_", with: ".")) Safari/\(webKitVersion)"
     }
 }
 

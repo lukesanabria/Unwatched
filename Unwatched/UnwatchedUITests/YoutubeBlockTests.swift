@@ -21,7 +21,11 @@ final class YoutubeBlockTests: XCTestCase {
 
     #if os(iOS)
     @MainActor
-    func testBlockKeepsTheNativePlayerFromStandingIn() {
+    func testBlockKeepsTheNativePlayerFromStandingIn() async {
+        // the first read never knows the network, and a block recorded then doesn't match once it's known
+        NetworkCost.warmUp()
+        _ = await Poll.until(timeout: 5, step: 0.05) { NetworkCost.networkId == nil ? .retry : .done }
+
         let defaults = UserDefaults.standard
         let typeKeys = [Const.playerType, Const.previousPlayerType, Const.playerTypeBeforeAudio]
         let previousTypes = typeKeys.map { defaults.string(forKey: $0) }
@@ -43,6 +47,10 @@ final class YoutubeBlockTests: XCTestCase {
         YoutubeBlockStore.shared.clear()
         XCTAssertTrue(player.standInWithNativePlayer())
         XCTAssertEqual(PlayerTypeSetting.stored, .native)
+
+        defaults.set(PlayerTypeSetting.youtubeEmbedded.rawValue, forKey: Const.playerType)
+        YoutubeBlockStore.shared.record()
+        XCTAssertTrue(player.standInWithNativePlayer(evenIfBlocked: true))
     }
     #endif
 }

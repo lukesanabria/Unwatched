@@ -65,6 +65,7 @@ extension Const {
         Const.originalAudio: true,
         Const.trimSilence: false,
         Const.backgroundPlayback: true,
+        Const.pipAutoEnable: true,
         Const.menuOnPlay: MenuOnPlay.defaultValue.rawValue,
         Const.returnToQueue: true,
         Const.rotateOnPlay: false,
@@ -81,7 +82,6 @@ extension Const {
         Const.swipeGestureLeft: true,
         Const.swipeGestureRight: true,
 
-        Const.autoAirplayHD: false,
         Const.suggestVideos: false,
         Const.nativePlayerFallback: true,
         Const.nativeQualityWifi: 0,

@@ -253,15 +253,32 @@ final class VideoDownloadRecoveryTests: XCTestCase {
 
     func testMissingPackageSaysWhy() throws {
         try withLibrary { _, assets in
-            let gone = assets.appending(path: "gone.movpkg"), there = assets.appending(path: "there.movpkg")
+            let gone = assets.appending(path: "gone.movpkg")
             XCTAssertThrowsError(try VideoDownloadStore.movePackage(from: [gone], youtubeId: "abc")) { error in
                 XCTAssertEqual(VideoDownloadErrorCode.describe(error), "WuTube 1 / NSCocoaErrorDomain 260 / NSPOSIXErrorDomain 2")
             }
             XCTAssertThrowsError(try VideoDownloadStore.movePackage(from: [], youtubeId: "abc")) { error in
                 XCTAssertEqual(VideoDownloadErrorCode.describe(error), "WuTube 2")
             }
-            try makePackage(there, segments: 1)
-            XCTAssertEqual(try VideoDownloadStore.movePackage(from: [gone, there], youtubeId: "abc"), there)
+        }
+    }
+
+    /// The first place that has the package is used. On iOS it then moves to the downloads folder; the Mac has none,
+    /// so it stays. Either way, the path saved in the record must lead back to it.
+    func testFinishedPackageIsStoredAndFoundAgain() throws {
+        try withLibrary { _, assets in
+            let youtubeId = "test-" + UUID().uuidString
+            let gone = assets.appending(path: "gone.movpkg"), there = assets.appending(path: "there.movpkg")
+            let destination = VideoDownloadStore.packageUrl(youtubeId)
+            defer { if let destination { try? FileManager.default.removeItem(at: destination) } }
+            try makePackage(there, segments: 3)
+
+            let stored = try VideoDownloadStore.movePackage(from: [gone, there], youtubeId: youtubeId)
+            XCTAssertEqual(stored, destination ?? there)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: there.path), destination == nil)
+
+            let found = VideoDownloadStore.absoluteUrl(VideoDownloadStore.relativePath(of: stored))
+            XCTAssertEqual(VideoDownloadStore.savedSegments(in: found), 3)
         }
     }
 

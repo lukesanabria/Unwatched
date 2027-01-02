@@ -6,6 +6,7 @@
 import XCTest
 import SwiftData
 import UnwatchedShared
+import SQLite3
 
 // swiftlint:disable all
 class CleanupServiceTests: XCTestCase {
@@ -264,6 +265,38 @@ class CleanupServiceTests: XCTestCase {
         } catch {
             XCTFail("Fetching failed: \(error)")
         }
+    }
+
+    func testDedupedStateSurvivesTheImportOnAnotherDevice() async throws {
+        let context = DataProvider.newContext()
+        let youtubeId = "importCascade-\(UUID().uuidString)"
+        let sub = Subscription.getDummy()
+        context.insert(sub)
+        let keeper = Video(title: "keeper", url: nil, youtubeId: youtubeId)
+        let duplicate = Video(title: "duplicate", url: nil, youtubeId: youtubeId)
+        context.insert(keeper)
+        context.insert(duplicate)
+        sub.videos?.append(keeper)
+        let entry = QueueEntry(video: duplicate, order: 3)
+        context.insert(entry)
+        duplicate.queueEntry = entry
+        let chapter = Chapter(title: "Intro", time: 0, endTime: 10, isActive: false)
+        context.insert(chapter)
+        ChapterService.attach([chapter], to: duplicate)
+        try context.save()
+        let cascaded: Set = [entry.persistentModelID, chapter.persistentModelID]
+
+        _ = await CleanupService.cleanupDuplicatesAndInboxDate(quickCheck: false).value
+
+        let stored = try DataProvider.newContext().fetch(
+            FetchDescriptor<Video>(predicate: #Predicate { $0.youtubeId == youtubeId })
+        )
+        let kept = try XCTUnwrap(stored.first)
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(kept.queueEntry?.order, 3)
+        XCTAssertEqual(kept.chapters?.map(\.isActive), [false])
+        let keptIds = [kept.queueEntry?.persistentModelID] + (kept.chapters ?? []).map(\.persistentModelID)
+        XCTAssertTrue(cascaded.isDisjoint(with: keptIds.compactMap { $0 }))
     }
 
     /// Dedupe used to delete the duplicate's chapters, i.e. another device's edit.
@@ -670,5 +703,58 @@ class FinishedCountTests: XCTestCase {
         CleanupService.deleteVideo(video, context)
         try? context.save()
         XCTAssertEqual(finished(channelId, context), 1)
+    }
+}
+
+class DanglingInboxEntryTests: XCTestCase {
+    private func makeContextWithDanglingEntry() throws -> ModelContext {
+        continueAfterFailure = false
+        let directory = FileManager.default.temporaryDirectory.appending(path: "dangling-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "test.store")
+        let config = ModelConfiguration(schema: DataProvider.schema, url: url, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: DataProvider.schema, configurations: [config])
+        let seed = ModelContext(container)
+        let gone = Video(title: "gone", url: nil, youtubeId: "danglingGone", publishedDate: .now)
+        seed.insert(gone)
+        seed.insert(InboxEntry(gone))
+        let kept = Video(title: "kept", url: nil, youtubeId: "danglingKept", publishedDate: .distantPast)
+        seed.insert(kept)
+        seed.insert(InboxEntry(kept))
+        try seed.save()
+
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "DELETE FROM ZVIDEO WHERE ZYOUTUBEID = 'danglingGone'", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        return ModelContext(container)
+    }
+
+    private func video(_ youtubeId: String, _ context: ModelContext) throws -> Video? {
+        try context.fetch(FetchDescriptor<Video>(predicate: #Predicate { $0.youtubeId == youtubeId })).first
+    }
+
+    func testClearAllWithDanglingEntry() throws {
+        let context = try makeContextWithDanglingEntry()
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<InboxEntry>()), 2)
+        let kept = try XCTUnwrap(video("danglingKept", context))
+
+        VideoService.clearAllInboxEntries(context)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<InboxEntry>()), 0)
+        XCTAssertNil(kept.inboxEntry)
+        XCTAssertNotNil(kept.clearedDate)
+    }
+
+    func testClearOldWithDanglingEntry() throws {
+        let context = try makeContextWithDanglingEntry()
+
+        XCTAssertEqual(CleanupService.clearOldInboxEntries(keep: 0, context), 2)
+
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<InboxEntry>()), 0)
+        let kept = try XCTUnwrap(video("danglingKept", context))
+        XCTAssertNil(kept.inboxEntry)
+        XCTAssertNil(kept.clearedDate)
     }
 }

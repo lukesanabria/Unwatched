@@ -161,7 +161,8 @@ import UnwatchedShared
     }
 
     func setDetentVideoPlayer() {
-        guard !PlayerManager.shared.limitHeight && layout?.isDuoOuterScreen != true else {
+        let player = PlayerManager.shared
+        guard !player.limitHeight && !player.tallFullscreenActive && layout?.isDuoOuterScreen != true else {
             setDetentMiniPlayer()
             return
         }

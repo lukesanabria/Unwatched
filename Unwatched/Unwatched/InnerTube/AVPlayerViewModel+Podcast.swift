@@ -26,7 +26,11 @@ extension AVPlayerViewModel {
     @MainActor
     func playPodcastVideo(_ url: URL, videoId: String, warmed asset: AVURLAsset? = nil) async -> Bool {
         Log.player.info("[AVPlayerView] podcast video: \(videoId)")
-        guard await attemptItem(AVPlayerItem(asset: asset ?? AVURLAsset(url: url)), videoId: videoId) else {
+        guard await attemptItem(
+            AVPlayerItem(asset: asset ?? AVURLAsset(url: url)),
+            videoId: videoId,
+            timeout: Self.attemptTimeout
+        ) else {
             Log.player.warning("[AVPlayerView] podcast video failed, playing the audio: \(videoId)")
             return false
         }
@@ -103,8 +107,7 @@ extension AVPlayerViewModel {
     /// Sync, so `seek` resolves to the handler-free overload, which is safe before the item is ready.
     @MainActor
     private static func startWarming(_ asset: AVURLAsset, at time: Double) -> (AVPlayer, AVPlayerItem) {
-        let warmer = AVPlayer()
-        warmer.isMuted = true
+        let warmer = AVPlayer.forWarming()
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 10
         warmer.replaceCurrentItem(with: item)

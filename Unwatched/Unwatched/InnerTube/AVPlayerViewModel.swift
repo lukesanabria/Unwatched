@@ -11,7 +11,7 @@ final class AVPlayerViewModel: PlayerBackend {
 
     // MARK: - View-facing state
 
-    let avPlayer = AVPlayer()
+    let avPlayer = AVPlayer.forPlayback()
     internal(set) var loadError: Error?
 
     // MARK: - Internal state
@@ -44,10 +44,12 @@ final class AVPlayerViewModel: PlayerBackend {
     @ObservationIgnored var lastCaughtUpLiveEdge: (item: ObjectIdentifier, edge: Double)?
 
     @ObservationIgnored var loadedVideoId: String?
-    @MainActor var isOnCurrentVideo: Bool { loadedVideoId == player.video?.youtubeId }
+    @MainActor var isOnCurrentVideo: Bool { loadedVideoId != nil && loadedVideoId == player.video?.youtubeId }
     /// The `AVPlayerView`s driving this instance; see `cleanup(owner:)`.
     @ObservationIgnored private var liveOwners: Set<UUID> = []
     @ObservationIgnored var hasRetriedPlayback = false
+    /// Attempts that timed out in the current load; see `quickAttempts`.
+    @ObservationIgnored var timedOutAttempts = 0
     @ObservationIgnored var reloadedAfterEarlyEnd = false
     @ObservationIgnored var hasAppliedH264Cap = false
     /// The user picked a quality in the menu (or a capped one failed): the settings' cap no longer applies.
@@ -236,6 +238,7 @@ final class AVPlayerViewModel: PlayerBackend {
         // otherwise the lock screen shows the empty player's zero for the whole load
         lastObservedTime = player.getStartPosition()
         hasRetriedPlayback = false
+        timedOutAttempts = 0
         reloadedAfterEarlyEnd = false
         appliedQualityHeight = nil
         player.speedCap = nil
@@ -265,7 +268,10 @@ final class AVPlayerViewModel: PlayerBackend {
 
         #if !os(visionOS)
         externalPlaybackObserver = avPlayer.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.handleExternalPlaybackChange() }
+            Task { @MainActor [weak self] in
+                self?.updateVideoHidden()
+                self?.reloadForAirPlay()
+            }
         }
         #endif
 
@@ -284,7 +290,6 @@ final class AVPlayerViewModel: PlayerBackend {
                     switch interruption {
                     // commands, not reports: the engine has to actually stop and restart
                     case .began:
-                        PlayerAudioSession.noteDeactivatedBySystem()
                         player.pause()
                     case .endedShouldResume: player.play()
                     case .ended: break
@@ -473,6 +478,7 @@ final class AVPlayerViewModel: PlayerBackend {
         loadError = nil
         cutShortFallback = nil
         hasRetriedPlayback = false
+        timedOutAttempts = 0
         hasAppliedH264Cap = false
         qualityPicked = false
         player.isLoading = Date()
@@ -511,6 +517,14 @@ final class AVPlayerViewModel: PlayerBackend {
         } else {
             Log.player.info("[AVPlayerView] cleanup: leaving the audio session to the player taking over")
         }
+    }
+
+    /// The view model outlives the view, so rebuilding the view isn't enough.
+    @MainActor
+    func reload() {
+        unloadPlayback()
+        prefetchManager.cancelAll()
+        loadVideoIfNeeded()
     }
 
     @MainActor
@@ -575,7 +589,14 @@ final class AVPlayerViewModel: PlayerBackend {
             applyAspectRatioFromFormats(info)
         }
         // Fresh item from the warmed asset — see `PrefetchResult.asset`.
-        if await attemptItem(AVPlayerItem(asset: pre.asset), videoId: videoId) { return }
+        var asset = pre.asset
+        #if os(iOS)
+        // a warmed asset often never gets ready on a receiver
+        if AirPlayRoute.isActive, let hlsURL = pre.playerInfo?.hlsURL, HLSMasterLoader.streamURL(of: asset) == hlsURL {
+            asset = HLSAsset.make(master: hlsURL, headers: pre.headers)
+        }
+        #endif
+        if await attemptItem(AVPlayerItem(asset: asset), videoId: videoId) { return }
 
         guard !Task.isCancelled, player.video?.youtubeId == videoId else { return }
         Log.player.info("[AVPlayerView] prefetched item did not become ready — falling back to full load: \(videoId)")
@@ -595,13 +616,15 @@ enum PlayerAudioSession {
     /// one we failed to set, since a throwing `setCategory` leaves the previous one in place.
     @MainActor private static var configured: (category: AVAudioSession.Category, mode: AVAudioSession.Mode)?
     @MainActor private static var activated = false
-    @MainActor private static var resetObserver: NSObjectProtocol?
+    @MainActor private static var isObserving = false
 
-    /// A media services reset wipes the session without an interruption notification, leaving `activated` stale-true.
     @MainActor
-    private static func observeMediaServicesResetIfNeeded() {
-        guard resetObserver == nil else { return }
-        resetObserver = NotificationCenter.default.addObserver(
+    private static func observeSessionIfNeeded() {
+        guard !isObserving else { return }
+        isObserving = true
+        let center = NotificationCenter.default
+        // wipes the session without an interruption notification
+        center.addObserver(
             forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
         ) { _ in
             MainActor.assumeIsolated {
@@ -610,11 +633,31 @@ enum PlayerAudioSession {
                 activated = false
             }
         }
+        center.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            MainActor.assumeIsolated { activated = false }
+        }
     }
 
     /// AirPods' Conversation Awareness pauses `.spokenAudio` when you start talking and only ducks
     /// anything else, which is worth more than `.moviePlayback`'s output processing.
     private static let wantedMode: AVAudioSession.Mode = .spokenAudio
+
+    private static func setPlaybackCategory(_ session: AVAudioSession, mode: AVAudioSession.Mode) throws {
+        #if os(iOS)
+        // WebKit's policy; with another one, its AirPlay route isn't reported to the app
+        do {
+            try session.setCategory(.playback, mode: mode, policy: .longFormAudio)
+            return
+        } catch {
+            Log.player.error("audio session: long-form policy refused: \(error.localizedDescription)")
+        }
+        #endif
+        try session.setCategory(.playback, mode: mode)
+    }
 
     private static func describe(_ session: AVAudioSession) -> String {
         "category: \(session.category.rawValue), mode: \(session.mode.rawValue)"
@@ -637,7 +680,7 @@ enum PlayerAudioSession {
             return true
         }
         do {
-            try session.setCategory(.playback, mode: mode)
+            try setPlaybackCategory(session, mode: mode)
         } catch {
             configured = nil
             activated = false
@@ -653,7 +696,7 @@ enum PlayerAudioSession {
         }
         configured = (.playback, mode)
         activated = false
-        observeMediaServicesResetIfNeeded()
+        observeSessionIfNeeded()
         Log.player.info("audio session configured: \(describe(session))")
         return true
         #endif
@@ -689,13 +732,6 @@ enum PlayerAudioSession {
         guard !activated else { return }
         Log.player.info("audio session: playback started without a command, activating late")
         activate()
-        #endif
-    }
-
-    @MainActor
-    static func noteDeactivatedBySystem() {
-        #if !os(macOS)
-        activated = false
         #endif
     }
 

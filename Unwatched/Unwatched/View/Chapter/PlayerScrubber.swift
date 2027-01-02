@@ -22,6 +22,7 @@ struct PlayerScrubber: View {
     @State private var cachedSnapTimeThreshold: Double = 0
     @State private var snappedChapterTime: Double?
     @State private var lastFill = FillPosition()
+    @State private var offScreenTime: Double?
 
     private static let minAnimatedStep: CGFloat = 1
 
@@ -83,8 +84,9 @@ struct PlayerScrubber: View {
 
                     Spacer()
 
-                    Text(formattedDuration)
-                        .matchedGeometryEffect(id: "totalTime", in: namespace)
+                    Text(formattedRemainingTime)
+                        .animation(nil, value: formattedRemainingTime)
+                        .matchedGeometryEffect(id: "remainingTime", in: namespace)
                 }
                 .padding(.horizontal, scrubbingPadding)
                 .foregroundStyle(timeColor)
@@ -126,8 +128,9 @@ struct PlayerScrubber: View {
                             )
                             // a new video snaps into place
                             .transaction(value: player.video?.youtubeId) { $0.animation = nil }
+                            .transaction(value: offScreenTime == nil) { $0.animation = nil }
                             // keeps the snappier animation a web player seek brings along
-                            .transaction(value: player.currentTime) { transaction in
+                            .transaction(value: playbackTime) { transaction in
                                 guard transaction.animation == nil, !isGestureActive else { return }
                                 guard fillStep >= Self.minAnimatedStep else { return }
                                 transaction.animation = .playbackTick
@@ -192,11 +195,12 @@ struct PlayerScrubber: View {
                 #endif
 
                 if inlineTime {
-                    Text(formattedDuration)
+                    Text(formattedRemainingTime)
+                        .animation(nil, value: formattedRemainingTime)
                         .foregroundStyle(timeColor)
                         .font(.caption.monospacedDigit())
                         .fixedSize()
-                        .matchedGeometryEffect(id: "totalTime", in: namespace)
+                        .matchedGeometryEffect(id: "remainingTime", in: namespace)
                 }
             }
         }
@@ -207,6 +211,9 @@ struct PlayerScrubber: View {
         .sensoryFeedback(Const.sensoryFeedback, trigger: isGestureActive)
         .sensoryFeedback(Const.sensoryFeedback, trigger: snappedChapterTime) { old, new in
             new != nil && old != new
+        }
+        .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+            offScreenTime = isVisible ? nil : player.currentTime
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "playerScrubber"))
@@ -262,22 +269,32 @@ struct PlayerScrubber: View {
     }
 
     var currentTime: Double? {
-        scrubbingTime ?? player.currentTime
+        scrubbingTime ?? playbackTime
     }
 
-    var formattedDuration: String {
-        player.video?.duration?.formattedSecondsColon ?? ""
+    /// Following every tick while hidden hitches the description page's scrolling
+    private var playbackTime: Double? {
+        offScreenTime ?? player.currentTime
+    }
+
+    var formattedRemainingTime: String {
+        guard let duration = player.video?.duration else { return "" }
+        // rounded separately so both labels tick together
+        let elapsed = (currentTime ?? 0).rounded(.toNearestOrEven)
+        let remaining = max(duration.rounded(.toNearestOrEven) - elapsed, 0)
+        return "-\(formatTime(remaining))"
     }
 
     var formattedCurrentTime: String {
+        guard player.video != nil, let currentTime else { return "" }
+        return formatTime(currentTime)
+    }
+
+    private func formatTime(_ time: Double) -> String {
         #if os(visionOS)
-        player.video != nil
-            ? currentTime?.getFormattedSecondsColon(
-                player.video?.duration ?? currentTime ?? 0
-            ) ?? ""
-            : ""
+        time.getFormattedSecondsColon(player.video?.duration ?? time)
         #else
-        player.video != nil ? currentTime?.formattedSecondsColon ?? "" : ""
+        time.formattedSecondsColon
         #endif
     }
 
@@ -369,7 +386,9 @@ struct PlayerScrubber: View {
         snappedChapterTime = nil
         onScrubbingChanged?(false)
     }
+}
 
+extension PlayerScrubber {
     func snapToChapter(_ time: Double) -> Double {
         guard !cachedChapterTimes.isEmpty, cachedSnapTimeThreshold > 0 else { return time }
         guard let closest = cachedChapterTimes.min(by: { abs($0 - time) < abs($1 - time) }),
@@ -386,7 +405,7 @@ struct PlayerScrubber: View {
     }
 
     func getCurrentPosition() -> CGFloat? {
-        if let elapsed = player.currentTime,
+        if let elapsed = playbackTime,
            let video = player.video,
            let total = video.duration {
             return (elapsed / total) * scrubberWidth

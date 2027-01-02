@@ -24,9 +24,7 @@ struct CleanupService {
 
         let removableEntries = Array(entries.dropFirst(keep))
         let removedEntryCount = removableEntries.count
-        for entry in removableEntries {
-            modelContext.delete(entry)
-        }
+        VideoService.deleteInboxEntries(removableEntries, updateVideos: false, modelContext: modelContext)
         Log.data.info("removeOldInboxEntries: \(removedEntryCount)")
 
         try? modelContext.save()
@@ -403,7 +401,7 @@ actor CleanupActor: SharedContextActor {
     }
 
     private func duplicateKey(_ sub: Subscription) -> String {
-        let youtubeKey = (sub.youtubeChannelId ?? "") + (sub.youtubePlaylistId ?? "")
+        let youtubeKey = sub.youtubePlaylistId ?? sub.youtubeChannelId ?? ""
         if !sub.isPodcast && !youtubeKey.isEmpty {
             return youtubeKey
         }

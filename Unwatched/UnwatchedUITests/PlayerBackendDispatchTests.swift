@@ -79,6 +79,47 @@ final class PlayerBackendDispatchTests: PlayerManagerTestCase {
         XCTAssertEqual(player.currentTime, 100)
     }
 
+    // MARK: - The speed counted for the recent speeds
+
+    func testTheCountedSpeedFollowsTheVideo() {
+        let subscription = Subscription(link: nil, title: "Fast", youtubeChannelId: "fast")
+        subscription.customSpeedSetting = 1.7
+        context.insert(subscription)
+        let video = makeVideo()
+        video.subscription = subscription
+
+        player.video = nil
+        player.trackSpeedUsage()
+        XCTAssertEqual(PlayerManager.trackedSpeed, player.defaultPlaybackSpeed)
+
+        player.video = video
+        player.trackSpeedUsage()
+        XCTAssertEqual(PlayerManager.trackedSpeed, 1.7)
+    }
+
+    /// A speed set on the channel's page reaches the engine when it's applied or playback resumes.
+    func testTheCountedSpeedIsLookedUpAgainOnceAnotherOneMayPlay() {
+        let subscription = Subscription(link: nil, title: "Fast", youtubeChannelId: "fast")
+        subscription.customSpeedSetting = 1.7
+        context.insert(subscription)
+        let video = makeVideo()
+        video.subscription = subscription
+        player.video = video
+        player.play()
+        player.trackSpeedUsage()
+
+        subscription.customSpeedSetting = 1.4
+        player.applyPlaybackSpeed()
+        player.trackSpeedUsage()
+        XCTAssertEqual(PlayerManager.trackedSpeed, 1.4)
+
+        subscription.customSpeedSetting = 1.2
+        player.pause()
+        player.play()
+        player.trackSpeedUsage()
+        XCTAssertEqual(PlayerManager.trackedSpeed, 1.2)
+    }
+
     // MARK: - Play / pause, and the engine reporting back
 
     func testPlayCommandsTheEngine() {
@@ -260,6 +301,16 @@ final class PlayerBackendDispatchTests: PlayerManagerTestCase {
         XCTAssertEqual(spy.withoutRateChanges, [])
     }
 
+    func testClearingTheVideoStopsTheEngine() {
+        player.video = makeVideo()
+        player.play()
+        spy.commands.removeAll()
+
+        player.video = nil
+
+        XCTAssertEqual(spy.withoutRateChanges, [.stop, .cueVideo])
+    }
+
     // MARK: - Track and variant selection
 
     func testPickingAnAudioLanguageCommandsTheEngine() {
@@ -315,17 +366,15 @@ final class PlayerBackendDispatchTests: PlayerManagerTestCase {
 
     // MARK: - Getting the embedded page to start
 
-    /// A repeat play attempt must re-click and nothing more.
-    func testRetryingPlayOnlyClicks() {
+    func testRetryingPlayOnlyStarts() {
         let retry = PlayerWebView.retryPlayScript(unstarted: true)
 
-        XCTAssertTrue(retry.contains("elementFromPoint"))
+        XCTAssertTrue(retry.contains("playVideo"))
         XCTAssertFalse(retry.contains("ytp-size-button"), "a retry must not re-toggle theater mode")
         XCTAssertFalse(retry.contains("hideOverlay"))
     }
 
-    /// Once the page has played, it takes a plain `play()` and needs no click at all.
-    func testRetryingPlayOnAStartedPageDoesNotClick() {
+    func testRetryingPlayOnAStartedPageOnlyPlays() {
         let retry = PlayerWebView.retryPlayScript(unstarted: false)
 
         XCTAssertEqual(retry, "play();")

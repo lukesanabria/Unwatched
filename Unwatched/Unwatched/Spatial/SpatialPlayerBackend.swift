@@ -309,7 +309,6 @@ extension SpatialPlayerBackend {
                 switch interruption {
                 case .began:
                     resumesAfterInterruption = player.isPlaying
-                    PlayerAudioSession.noteDeactivatedBySystem()
                     player.pause()
                 case .endedShouldResume:
                     if resumesAfterInterruption { player.play() }

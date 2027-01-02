@@ -93,28 +93,3 @@ struct QueueViewUnavailable: View {
         }
     }
 }
-
-/// Fills with the share of the library that has arrived; without known totals the icon pulses
-struct SyncImportRing: View {
-    let share: Double?
-    let color: Color
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(.quaternary, lineWidth: 5)
-            Circle()
-                .trim(from: 0, to: share ?? 0)
-                .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Image(systemName: "icloud.and.arrow.down")
-                .font(.system(size: 26))
-                .foregroundStyle(.secondary)
-                .symbolEffect(.pulse, isActive: share == nil)
-        }
-        .frame(width: 64, height: 64)
-        .accessibilityElement(children: .ignore)
-        .accessibilityHidden(share == nil)
-        .accessibilityValue(Text(share ?? 0, format: .percent.precision(.fractionLength(0))))
-    }
-}
